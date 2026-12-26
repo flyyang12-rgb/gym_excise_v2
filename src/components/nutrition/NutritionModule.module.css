@@ -69,6 +69,25 @@
   min-height: 36px;
 }
 
+.checkin {
+  margin-top: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.checkin[aria-pressed="true"] {
+  background: var(--accent-deep);
+  color: var(--surface, #ffffff);
+  border-color: var(--accent-deep);
+}
+
 .list {
   display: flex;
   flex-direction: column;

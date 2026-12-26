@@ -49,6 +49,7 @@ interface TrainingModuleProps {
   record: RecordProps;
   weeklyCompletedCount: number;
   onNutrition: () => void;
+  onTimerChange: (active: boolean) => void;
   active: boolean;
   mounted: boolean;
   profile: UserProfileState;
@@ -100,6 +101,7 @@ export default function TrainingModule({
   record,
   weeklyCompletedCount,
   onNutrition,
+  onTimerChange,
   active,
   mounted,
   profile,
@@ -125,6 +127,10 @@ export default function TrainingModule({
   const [activeGuideTab, setActiveGuideTab] = useState<GuideTabKey>("steps");
   const [restState, setRestState] = useState<RestTimerState | null>(null);
   const [cardioState, setCardioState] = useState<CardioTimerState | null>(null);
+  const timerActive = !!restState || (cardioState?.remaining ?? 0) > 0;
+  useEffect(() => {
+    onTimerChange(timerActive);
+  }, [onTimerChange, timerActive]);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundMessage, setSoundMessage] = useState("");
   const [mediaFailedKey, setMediaFailedKey] = useState<string>("");

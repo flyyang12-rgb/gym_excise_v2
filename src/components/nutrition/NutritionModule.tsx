@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { mealGuide } from "@/data/nutrition-guide";
-import { createId, type Meal } from "@/lib/storage";
+import { createId, type Meal, type Backup } from "@/lib/storage";
 import { todayKey } from "@/lib/workout-utils";
 import type { GoalKey } from "@/types/fitness";
 import styles from "./NutritionModule.module.css";
@@ -41,6 +41,8 @@ interface Props {
   train: boolean;
   today: string;
   records: Meal[];
+  checkins: Backup["checkins"];
+  onCheckin: (day: string, done: boolean) => void;
   onChange: (next: Meal[]) => void;
 }
 
@@ -50,10 +52,13 @@ export default function NutritionModule({
   train,
   today,
   records,
+  checkins,
+  onCheckin,
   onChange,
 }: Props) {
   const [selected, select] = useState("");
   const date = selected || today;
+  const checked = !!checkins[date]?.nutrition;
   const [edit, setEdit] = useState<Meal | null>(null);
   const items = records.filter((r) => r.date === date);
   const recent = records[0];
@@ -120,6 +125,14 @@ export default function NutritionModule({
           </select>
         </div>
 
+        <button
+          className={styles.checkin}
+          type="button"
+          aria-pressed={checked}
+          onClick={() => onCheckin(date, !checked)}
+        >
+          {checked ? "今天吃稳了 ✓" : "今天吃稳了 · 打卡"}
+        </button>
         <p className={styles.muted}>想记就记，份量和营养都可以留空。</p>
 
         <div className={ui.row}>

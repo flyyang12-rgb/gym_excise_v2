@@ -1,0 +1,53 @@
+.calendar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--card-line);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  width: min(100%, 274px);
+}
+
+.grid button {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--card-line);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.grid [data-nutrition="true"] {
+  background: color-mix(in srgb, var(--accent) 36%, var(--bg));
+}
+
+.grid [data-training="true"] {
+  background: var(--accent);
+  border-color: transparent;
+}
+
+.grid [data-training="true"][data-nutrition="true"] {
+  background: var(--ink);
+}
+
+.grid [aria-current="date"] {
+  outline: 1px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.grid [aria-pressed="true"],
+.grid button:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 1px;
+}

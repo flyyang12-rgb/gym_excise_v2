@@ -1,23 +1,37 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { backupSchema, parseBackup, type Backup } from "@/lib/storage";
-import { request, sync, ownerKey, baseKey, Conflict } from "@/lib/sync";
+import {
+  request,
+  sync,
+  ownerKey,
+  lastOwnerKey,
+  baseKey,
+  Conflict,
+  merge,
+  equal,
+} from "@/lib/sync";
 import { todayKey } from "@/lib/workout-utils";
 import ui from "./Records.module.css";
 
-const supabaseConfigured = Boolean(
-  process.env.NEXT_PUBLIC_SUPABASE_URL &&
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-);
-
 interface Props {
   data: Backup;
+  applySync: (data: Backup, manual: boolean) => void;
   restore: (data: Backup) => void;
   warning: string;
 }
 
-export default function DataTools({ data, restore, warning }: Props) {
+export default function DataTools({
+  data,
+  restore,
+  applySync,
+  warning,
+}: Props) {
+  const supabaseConfigured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
   const file = useRef<HTMLInputElement>(null);
   const latest = useRef(data);
   latest.current = data;
@@ -27,6 +41,39 @@ export default function DataTools({ data, restore, warning }: Props) {
     email: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [signup, setSignup] = useState(false);
+  const [paused, setPaused] = useState(false);
+
+  const lastAttempt = useRef<Backup | null>(null);
+  const [checking, setChecking] = useState(supabaseConfigured);
+
+  useEffect(() => {
+    if (!supabaseConfigured) return;
+    let active = true;
+    const online = () => {
+      lastAttempt.current = null;
+      setChecking(true);
+    };
+    window.addEventListener("online", online);
+    // 首次挂载只读会话，折叠面板无需展开。
+    if (checking) {
+      Promise.resolve()
+        .then(() => (active ? request("status") : null))
+        .then((result) => {
+          if (active) setAccount(result.owner ? result : null);
+        })
+        .catch(() => {
+          if (active) say("已保存在本机，联网后同步");
+        })
+        .finally(() => {
+          if (active) setChecking(false);
+        });
+    }
+    return () => {
+      active = false;
+      window.removeEventListener("online", online);
+    };
+  }, [checking, supabaseConfigured]);
 
   function download() {
     const url = URL.createObjectURL(
@@ -63,49 +110,103 @@ export default function DataTools({ data, restore, warning }: Props) {
     }
   }
 
-  async function run(action: string, credentials?: Record<string, string>) {
+  const synchronize = useCallback(
+    async (manual: boolean) => {
+      if (!account || warning) return;
+      const start = latest.current;
+      lastAttempt.current = start;
+      setBusy(true);
+      try {
+        const next = await sync(
+          account.owner,
+          backupSchema.parse(start),
+          () => latest.current === start,
+          manual,
+        );
+        if (!next) return;
+        const current = latest.current;
+        // 写入请求发出后用户仍可操作。只把该次已确认的版本记为基线。
+        const updated = current === start ? next : merge(start, current, next);
+        applySync(updated, manual);
+        localStorage.setItem(ownerKey, account.owner);
+        localStorage.removeItem(lastOwnerKey);
+        localStorage.setItem(baseKey, JSON.stringify(next));
+        if (equal(updated, next))
+          lastAttempt.current = equal(updated, current) ? current : updated;
+        setPaused(false);
+        say(manual ? "本机与云端记录已合并。" : "");
+      } catch (e) {
+        const code = e instanceof Error ? e.message : "";
+        if (e instanceof Conflict || code === "409") {
+          setPaused(true);
+          say("云端有新改动，点‘一键同步’合并");
+        } else if (code === "401") {
+          setAccount(null);
+          say("请重新登录，记录已保存在本机。");
+        } else if (code === "owner") {
+          setPaused(true);
+          say("本机保留了另一账号的记录，点‘一键同步’确认是否合并。");
+        } else if (code === "413") {
+          say("记录较多，请先导出备份。");
+        } else {
+          say("已保存在本机，联网后同步");
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [account, warning, applySync],
+  );
+
+  useEffect(() => {
+    if (
+      !account ||
+      checking ||
+      busy ||
+      warning ||
+      paused ||
+      data === lastAttempt.current
+    )
+      return;
+    const timer = window.setTimeout(() => void synchronize(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [account, checking, data, busy, warning, paused, synchronize]);
+
+  async function run(
+    action: "login" | "signup" | "logout",
+    credentials?: Record<string, string>,
+  ) {
     setBusy(true);
     say("");
     try {
-      if (action === "sync" && account) {
-        const next = await sync(
-          account.owner,
-          backupSchema.parse(data),
-          () => latest.current === data,
-        );
-        restore(next);
-        localStorage.setItem(baseKey, JSON.stringify(next));
-        say("本机与云端记录已合并。");
-      } else if (action === "logout") {
-        await request("logout");
-        setAccount(null);
+      const result = await request(action, credentials);
+      lastAttempt.current = null;
+      setPaused(false);
+      setAccount(result.owner ? result : null);
+      if (action === "logout") {
+        const owner = localStorage.getItem(ownerKey);
+        if (owner) localStorage.setItem(lastOwnerKey, owner);
         localStorage.removeItem(ownerKey);
-        localStorage.removeItem(baseKey);
         say("已退出云同步，本机记录仍保留。");
-      } else {
-        const result = await request(action, credentials);
-        setAccount(result.owner ? result : null);
-        if (result.owner) say("已登录，点“一键同步”才会上传本机记录。");
-      }
+      } else if (result.needsConfirmation) {
+        setSignup(false);
+        say("请到邮箱确认后再登录。");
+      } else if (result.owner) say("已登录，将自动同步本机记录。");
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
       say(
-        e instanceof Conflict || code === "409"
-          ? "同步已暂停，记录有变动，请稍后重试。"
-          : code === "owner"
-            ? "这台设备曾同步过另一账号，请先退出原账号再试。"
-            : code === "401"
-              ? "请检查邮箱和密码，或重新登录。"
-              : code === "413"
-                ? "记录较多，请先导出备份。"
-                : "云同步暂不可用，可继续在本机记录。",
+        code === "429"
+          ? "请稍后再试。"
+          : code === "401" || code === "400"
+            ? "请检查邮箱和密码。"
+            : "云同步暂不可用，可继续在本机记录。",
       );
     } finally {
       setBusy(false);
     }
   }
 
-  const statusText = warning || (busy ? "正在连接…" : message);
+  const statusText = warning || message;
 
   return (
     <div className={ui.cloud}>
@@ -134,12 +235,7 @@ export default function DataTools({ data, restore, warning }: Props) {
       </div>
 
       {supabaseConfigured && (
-        <details
-          className={ui.block}
-          onToggle={(e) => {
-            if (e.currentTarget.open) void run("status");
-          }}
-        >
+        <details className={ui.block}>
           <summary>云同步（可选）</summary>
           {account ? (
             <div className={ui.row}>
@@ -147,53 +243,72 @@ export default function DataTools({ data, restore, warning }: Props) {
               <button
                 type="button"
                 className={ui.primary}
-                disabled={busy || !!warning}
-                onClick={() => run("sync")}
+                disabled={busy || checking || !!warning}
+                onClick={() => void synchronize(true)}
               >
                 一键同步
               </button>
               <button
                 type="button"
                 className={ui.ghost}
-                disabled={busy}
+                disabled={busy || checking}
                 onClick={() => run("logout")}
               >
                 退出登录
               </button>
             </div>
           ) : (
-            <form
-              className={ui.row}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = new FormData(e.currentTarget);
-                e.currentTarget.reset();
-                void run("login", {
-                  email: String(form.get("email")),
-                  password: String(form.get("password")),
-                });
-              }}
-            >
-              <input
-                required
-                name="email"
-                type="email"
-                placeholder="邮箱"
-                aria-label="邮箱"
-                autoComplete="username"
-              />
-              <input
-                required
-                name="password"
-                type="password"
-                placeholder="密码"
-                aria-label="密码"
-                autoComplete="current-password"
-              />
-              <button type="submit" className={ui.primary} disabled={busy}>
-                登录
-              </button>
-            </form>
+            <>
+              <small>登录后自动合并本机与云端记录。</small>
+              <form
+                className={ui.row}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = new FormData(e.currentTarget);
+                  e.currentTarget.reset();
+                  void run(signup ? "signup" : "login", {
+                    email: String(form.get("email")),
+                    password: String(form.get("password")),
+                  });
+                }}
+              >
+                <input
+                  required
+                  name="email"
+                  type="email"
+                  placeholder="邮箱"
+                  aria-label="邮箱"
+                  autoComplete="username"
+                />
+                <input
+                  required
+                  name="password"
+                  type="password"
+                  aria-label="密码"
+                  minLength={signup ? 6 : 1}
+                  placeholder={signup ? "密码（至少 6 位）" : "密码"}
+                  autoComplete={signup ? "new-password" : "current-password"}
+                />
+                <button
+                  type="submit"
+                  className={ui.primary}
+                  disabled={busy || checking}
+                >
+                  {signup ? "注册" : "登录"}
+                </button>
+                <button
+                  type="button"
+                  className={ui.ghost}
+                  disabled={busy}
+                  onClick={() => {
+                    setSignup(!signup);
+                    say("");
+                  }}
+                >
+                  {signup ? "登录" : "注册"}
+                </button>
+              </form>
+            </>
           )}
         </details>
       )}

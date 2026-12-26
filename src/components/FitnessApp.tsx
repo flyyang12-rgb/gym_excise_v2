@@ -16,6 +16,9 @@ import {
 } from "@/lib/workout-utils";
 import { recentChange } from "@/lib/sessions";
 import NutritionModule from "./nutrition/NutritionModule";
+import CheckinCalendar from "./CheckinCalendar";
+import { trainingDone, setCheckin } from "@/lib/checkins";
+import { Conflict, equal } from "@/lib/sync";
 import DataTools from "./DataTools";
 import ui from "./Records.module.css";
 import {
@@ -69,6 +72,27 @@ export default function FitnessApp() {
       setWarning("浏览器存储空间不足或不可用，请导出备份。");
     }
   }, [data, mounted]);
+  const timerActive = useRef(false);
+  const onTimerChange = useCallback((active: boolean) => {
+    timerActive.current = active;
+  }, []);
+  const applySync = useCallback((next: Backup, manual: boolean) => {
+    const current = previous.current;
+    if (equal(current, next)) return;
+    // 切换计划或动作会重置训练计时，计时期间留给用户手动合并。
+    const today = todayKey();
+    if (
+      !manual &&
+      timerActive.current &&
+      (next.profile.goal !== current.profile.goal ||
+        next.profile.trainDaysPerWeek !== current.profile.trainDaysPerWeek ||
+        !equal(next.overrides[today], current.overrides[today]))
+    )
+      throw new Conflict();
+    saveData(next, previous.current);
+    previous.current = next;
+    setData(next);
+  }, []);
   const restore = (next: Backup) => {
     saveData(next);
     previous.current = next;
@@ -264,6 +288,16 @@ export default function FitnessApp() {
     [],
   );
 
+  const saveProgress = useCallback((progress: ProgressStore, day: string) => {
+    const done = trainingDone(progress, day);
+    const timestamp = new Date().toISOString();
+    setData((d) => ({
+      ...d,
+      progress,
+      checkins: setCheckin(d.checkins, day, "training", done, timestamp),
+    }));
+  }, []);
+
   const handleToggleExerciseComplete = useCallback(
     (
       workout: PlanWorkout,
@@ -286,7 +320,7 @@ export default function FitnessApp() {
           },
         },
       };
-      setData((d) => ({ ...d, progress: nextStore }));
+      saveProgress(nextStore, day);
 
       const nowComplete = isWorkoutComplete(weekProgress(nextStore), workout);
       if (nowComplete) {
@@ -304,7 +338,7 @@ export default function FitnessApp() {
       }
       return { startRestNextIndex: null, advanceToIndex: null };
     },
-    [progressStore, profile.goal, promptPostWorkoutStretch],
+    [progressStore, profile.goal, promptPostWorkoutStretch, saveProgress],
   );
 
   const handleCompleteWorkout = useCallback(
@@ -327,10 +361,10 @@ export default function FitnessApp() {
           [workout.id]: nextWorkoutMap,
         },
       };
-      setData((d) => ({ ...d, progress: nextStore }));
+      saveProgress(nextStore, day);
       promptPostWorkoutStretch(workout, wasComplete, nextStore);
     },
-    [progressStore, promptPostWorkoutStretch],
+    [progressStore, promptPostWorkoutStretch, saveProgress],
   );
 
   const handleSelectModule = useCallback(
@@ -417,6 +451,7 @@ export default function FitnessApp() {
               }),
           }}
           onNutrition={openNutrition}
+          onTimerChange={onTimerChange}
           mediaEnabled={mediaEnabled}
           versionTitle={versionTitle}
           onChangeGoal={handleChangeGoal}
@@ -448,6 +483,20 @@ export default function FitnessApp() {
             train={trainingDay}
             today={date}
             records={data.nutrition}
+            checkins={data.checkins}
+            onCheckin={(day, done) => {
+              const timestamp = new Date().toISOString();
+              setData((d) => ({
+                ...d,
+                checkins: setCheckin(
+                  d.checkins,
+                  day,
+                  "nutrition",
+                  done,
+                  timestamp,
+                ),
+              }));
+            }}
             onChange={(nutrition) => setData((d) => ({ ...d, nutrition }))}
           />
         )}
@@ -459,10 +508,26 @@ export default function FitnessApp() {
                 本周已练 {count} 次 ·{" "}
                 {count ? "练了就算数" : "按自己的节奏开始"}
               </p>
+              {mounted && (
+                <CheckinCalendar
+                  today={date}
+                  checkins={data.checkins}
+                  progress={progressStore}
+                />
+              )}
               {change && <p>{change}</p>}
             </section>
           }
-          tools={<DataTools data={data} restore={restore} warning={warning} />}
+          tools={
+            mounted && (
+              <DataTools
+                data={data}
+                applySync={applySync}
+                restore={restore}
+                warning={warning}
+              />
+            )
+          }
           active={activeModule === "equipment"}
           goal={profile.goal}
           notes={trainingNotes}

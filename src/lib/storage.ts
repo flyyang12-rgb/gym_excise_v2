@@ -8,6 +8,7 @@ export const keys = {
   nutrition: "fitness_helper_nutrition_v1",
   overrides: "fitness_helper_plan_overrides_v1",
   sessions: "fitness_helper_workout_sessions_v1",
+  checkins: "fitness_helper_checkins_v1",
 } as const;
 
 export const corruptBackupKey = "fitness_helper_corrupt_backup_v1";
@@ -51,6 +52,12 @@ const meal = z.strictObject({
   fat: qty,
 });
 
+const checkin = z.strictObject({
+  training: z.boolean().optional(),
+  nutrition: z.boolean().optional(),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
+
 const noteItem = z.strictObject({
   id,
   text: z.string().trim().min(1).max(120),
@@ -75,6 +82,7 @@ export function sessionKey(s: Pick<Session, "date" | "slotId" | "exerciseId">) {
 }
 
 export const schemas = {
+  checkins: z.record(date, checkin),
   progress: z.record(
     date,
     z.record(workoutIdSchema, z.record(label, z.boolean())),
@@ -100,6 +108,7 @@ export const schemas = {
 export const backupSchema = z.strictObject({
   version: z.literal(2),
   ...schemas,
+  checkins: schemas.checkins.default({}),
 });
 export type Backup = z.infer<typeof backupSchema>;
 export type Meal = z.infer<typeof meal>;
@@ -113,6 +122,7 @@ export const empty: Backup = {
   nutrition: [],
   overrides: {},
   sessions: {},
+  checkins: {},
 };
 
 export const fields = Object.keys(keys) as (keyof typeof keys)[];
@@ -151,7 +161,7 @@ function stashCorruptRaw(field: keyof typeof keys, raw: string) {
     existing[keys[field]] = raw;
     localStorage.setItem(corruptBackupKey, JSON.stringify(existing));
   } catch {
-    // 忽略备份失败，避免影响主流程
+    // 备份空间不足时仍继续读取其他记录
   }
 }
 
@@ -163,7 +173,20 @@ function recoverField<K extends keyof typeof keys>(
   if (exact.success)
     return { value: exact.data as Backup[K], hadInvalid: false };
 
-  let hadInvalid = true;
+  const hadInvalid = true;
+  if (
+    key === "checkins" &&
+    parsed &&
+    typeof parsed === "object" &&
+    !Array.isArray(parsed)
+  ) {
+    const kept: Backup["checkins"] = {};
+    for (const [day, item] of Object.entries(parsed)) {
+      const valid = checkin.safeParse(item);
+      if (date.safeParse(day).success && valid.success) kept[day] = valid.data;
+    }
+    return { value: kept as Backup[K], hadInvalid };
+  }
   if (key === "notes" && Array.isArray(parsed)) {
     const seen = new Set<string>();
     const kept = [];

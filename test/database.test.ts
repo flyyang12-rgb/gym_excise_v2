@@ -18,12 +18,47 @@ test("建表可重复执行，用户快照隔离，过期版本不能覆盖", as
     await pg.exec(sql);
     await pg.exec(sql);
     await pg.exec(`set role authenticated; set app.uid='${first}'`);
-    const save = async () =>
-      (await pg.query("select public.fitness_sync(0,$1::jsonb) as result", [JSON.stringify(empty)])).rows[0];
-    const read = async () => (await pg.query("select public.fitness_sync() as result")).rows[0];
+    const save = async (revision = 0, data: unknown = empty) =>
+      (
+        await pg.query("select public.fitness_sync($1,$2::jsonb) as result", [
+          revision,
+          JSON.stringify(data),
+        ])
+      ).rows[0];
+    const read = async () =>
+      (await pg.query("select public.fitness_sync() as result")).rows[0];
     assert.deepEqual(await save(), { result: { revision: 1 } });
     assert.deepEqual(await save(), { result: { conflict: true } });
     assert.deepEqual(await read(), { result: { revision: 1, data: empty } });
+    const day = "2026-12-23",
+      other = "2026-12-22";
+    const updatedAt = "2026-12-23T02:00:00Z";
+    const checked = { training: true, updatedAt };
+    const data = { ...empty, checkins: { [day]: checked, [other]: checked } };
+    const records = async () =>
+      (
+        await pg.query(
+          "select checkin_date::text as day, training_done, nutrition_done from public.checkin_records order by checkin_date",
+        )
+      ).rows;
+    assert.deepEqual(await save(1, data), { result: { revision: 2 } });
+    assert.deepEqual(await read(), { result: { revision: 2, data } });
+    assert.deepEqual(
+      (await pg.query("select payload from public.daily_checkins")).rows,
+      [{ payload: data.checkins }],
+    );
+    assert.deepEqual(
+      await records(),
+      [other, day].map((day) => ({
+        day,
+        training_done: true,
+        nutrition_done: false,
+      })),
+    );
+    await assert.rejects(
+      save(2, { ...empty, checkins: { "bad-date": checked } }),
+    );
+    assert.deepEqual(await read(), { result: { revision: 2, data } });
     await pg.exec(`set app.uid='${second}'`);
     assert.deepEqual(await read(), { result: { revision: 0, data: null } });
     for (const table of [
@@ -33,10 +68,49 @@ test("建表可重复执行，用户快照隔离，过期版本不能覆盖", as
       "nutrition_logs",
       "plan_overrides",
       "workout_sessions",
+      "daily_checkins",
+      "checkin_records",
     ]) {
-      assert.deepEqual((await pg.query("select * from public." + table)).rows, []);
+      assert.deepEqual(
+        (await pg.query("select * from public." + table)).rows,
+        [],
+      );
     }
-    assert.deepEqual(await save(), { result: { revision: 1 } });
+    await assert.rejects(
+      pg.query(
+        "insert into public.daily_checkins(user_id,payload) values($1,'{}')",
+        [first],
+      ),
+      /row-level security/,
+    );
+    await assert.rejects(
+      pg.query(
+        "insert into public.checkin_records(user_id,checkin_date) values($1,'2026-12-20')",
+        [first],
+      ),
+      /row-level security/,
+    );
+    const { checkins, ...legacy } = empty;
+    assert.deepEqual(await save(0, legacy), { result: { revision: 1 } });
+    assert.deepEqual(await read(), { result: { revision: 1, data: empty } });
+    await save(1, data);
+    await pg.exec(`set app.uid='${first}'`);
+    const revised = {
+      ...empty,
+      checkins: {
+        [day]: { ...checked, nutrition: true },
+        [other]: { training: false, nutrition: false, updatedAt },
+      },
+    };
+    assert.deepEqual(await save(2, revised), { result: { revision: 3 } });
+    assert.deepEqual(await records(), [
+      { day, training_done: true, nutrition_done: true },
+    ]);
+    assert.deepEqual(await read(), { result: { revision: 3, data: revised } });
+    await save(3, empty);
+    assert.deepEqual(await records(), []);
+    await pg.exec(`set app.uid='${second}'`);
+    assert.equal((await records()).length, 2);
   } finally {
     await pg.close();
   }

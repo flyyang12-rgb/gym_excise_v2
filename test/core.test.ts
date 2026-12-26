@@ -20,6 +20,7 @@ import {
   sessionKey,
   type Meal,
 } from "../src/lib/storage";
+import { recentCheckins, trainingDone, setCheckin } from "../src/lib/checkins";
 import { lastWeight } from "../src/lib/sessions";
 import { merge, Conflict, equal } from "../src/lib/sync";
 import {
@@ -139,6 +140,11 @@ const backup = {
   overrides: { [monday]: { "push.bench-press": "chest-press" } },
 };
 test("备份往返及旧格式迁移，拒绝错误结构与值", () => {
+  const { checkins, ...legacy } = backup;
+  assert.deepEqual(parseBackup(legacy).checkins, {});
+  assert.throws(() =>
+    parseBackup({ ...backup, checkins: { [monday]: { training: "yes" } } }),
+  );
   assert.deepEqual(parseBackup(JSON.parse(JSON.stringify(backup))), backup);
   assert.deepEqual(
     parseBackup({ progress: backup.progress, notes: [] }, backup),
@@ -199,7 +205,16 @@ test("改名或单条损坏不会清空其他有效本地记录，并保留原�
       }),
     );
     bag.set(keys.nutrition, JSON.stringify([meal, { id: "bad", food: "" }]));
+    const record = { nutrition: true, updatedAt: now.toISOString() };
+    const raw = JSON.stringify({
+      [monday]: record,
+      [wednesday]: { ...record, training: "yes" },
+      "2026-02-30": record,
+    });
+    bag.set(keys.checkins, raw);
     const loaded = loadData();
+    assert.deepEqual(loaded.data.checkins, { [monday]: record });
+    assert.equal(JSON.parse(bag.get(corruptBackupKey)!)[keys.checkins], raw);
     assert.equal(loaded.warning, true);
     assert.deepEqual(
       loaded.data.sessions[sessionKey(renamedSession)],
@@ -309,4 +324,115 @@ test("切换目标仍保留本周已练次数，恢复日不计入", () => {
     ),
   };
   assert.equal(completedThisWeek({ [monday]: day }, monday), 2);
+});
+
+test("近 28 天含今天，兼容历史勾选，取消整套后保留饮食", () => {
+  const updatedAt = now.toISOString();
+  const progress = {
+    [monday]: { [plan[0].id]: { 平板卧推: true } },
+    [wednesday]: { [plan[0].id]: checks(0) },
+  };
+  assert.equal(trainingDone(progress, wednesday), true);
+  assert.equal(
+    trainingDone({ [monday]: progress[wednesday] }, wednesday),
+    false,
+  );
+  progress[wednesday][plan[0].id].平板卧推 = false;
+  assert.equal(trainingDone(progress, wednesday), false);
+  const food = setCheckin({}, wednesday, "nutrition", true, updatedAt);
+  const both = setCheckin(food, wednesday, "training", true, updatedAt);
+  assert.equal(recentCheckins(wednesday, both, progress).trainingDays, 2);
+  const cancelled = setCheckin(both, wednesday, "training", false, updatedAt);
+  const result = recentCheckins(wednesday, cancelled, progress);
+  assert.equal(result.days.length, 28);
+  assert.equal(result.days[0].day, "2026-11-26");
+  assert.deepEqual(result.days.at(-1), {
+    day: wednesday,
+    training: false,
+    nutrition: true,
+  });
+  assert.equal(result.trainingDays, 1);
+  assert.equal(result.nutritionDays, 1);
+});
+test("同步按日合并，同一天的训练和饮食各自保留，可同步取消", () => {
+  const first = now.toISOString(),
+    later = new Date(+now + 1000).toISOString();
+  const local = {
+    ...empty,
+    checkins: setCheckin({}, monday, "training", true, first),
+  };
+  const cloud = {
+    ...empty,
+    checkins: setCheckin({}, monday, "nutrition", true, later),
+  };
+  const both = merge(empty, local, cloud);
+  assert.deepEqual(both.checkins[monday], {
+    nutrition: true,
+    training: true,
+    updatedAt: later,
+  });
+  assert.deepEqual(merge(empty, cloud, local), both);
+  const cancel = {
+    ...both,
+    checkins: setCheckin(both.checkins, monday, "training", false, later),
+  };
+  assert.deepEqual(merge(both, both, cancel), cancel);
+  assert.deepEqual(merge(both, both, empty).checkins, {});
+  assert.throws(() => merge(both, cancel, empty), Conflict);
+});
+
+test("注册校验同源、密码长度和邮箱确认，注册登录共用频控", async (t) => {
+  const headers = require("next/headers");
+  t.mock.method(headers, "cookies", async () => ({
+    getAll: () => [],
+    set: () => {},
+  }));
+  const env = process.env;
+  process.env = {
+    ...env,
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+    NEXT_PUBLIC_SUPABASE_ANON_KEY: "test",
+  };
+  const email = "one@example.org";
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    return Response.json({ id: "example", email, identities: [] });
+  });
+  try {
+    const { POST } =
+      require("../src/app/api/sync/route") as typeof import("../src/app/api/sync/route");
+    const call = (
+      password = "123456",
+      action = "signup",
+      origin = "https://local.test",
+    ) =>
+      POST(
+        new Request("https://local.test/api/sync", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin,
+            "x-real-ip": "192.0.2.44",
+          },
+          body: JSON.stringify({ action, email, password }),
+        }),
+      );
+    assert.equal(
+      (await call("123456", "signup", "https://different.invalid")).status,
+      403,
+    );
+    assert.equal((await call("12345")).status, 400);
+    assert.equal(calls, 0);
+    assert.deepEqual(await (await call()).json(), {
+      owner: null,
+      email,
+      needsConfirmation: true,
+    });
+    assert.equal(calls, 1);
+    for (let i = 0; i < 9; i++) await call();
+    assert.equal((await call("123456", "login")).status, 429);
+  } finally {
+    process.env = env;
+  }
 });

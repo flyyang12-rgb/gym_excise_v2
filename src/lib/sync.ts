@@ -59,6 +59,41 @@ function combine(
 function byId(items: { id: string }[]) {
   return Object.fromEntries(items.map((i) => [i.id, i]));
 }
+// 同一天的训练和饮食可以分别来自两台设备，时间戳只用于记录更新时间。
+function mergeCheckins(
+  base: Backup,
+  local: Backup,
+  cloud: Backup,
+  pick: PickSide,
+) {
+  const result: Backup["checkins"] = {};
+  for (const day of new Set([
+    ...Object.keys(local.checkins),
+    ...Object.keys(cloud.checkins),
+  ])) {
+    const b = base.checkins[day],
+      l = local.checkins[day],
+      c = cloud.checkins[day];
+    if (!l || !c) {
+      const merged = combine({ [day]: b }, { [day]: l }, { [day]: c }, 1, pick);
+      if (merged[day]) result[day] = merged[day] as Backup["checkins"][string];
+      continue;
+    }
+    const flags = (item: typeof l | undefined) => ({
+      training: item?.training,
+      nutrition: item?.nutrition,
+    });
+    result[day] = {
+      ...combine(flags(b), flags(l), flags(c), 1, pick),
+      updatedAt:
+        Date.parse(l.updatedAt) >= Date.parse(c.updatedAt)
+          ? l.updatedAt
+          : c.updatedAt,
+    };
+  }
+  return result;
+}
+
 export function merge(
   base: Backup,
   local: Backup,
@@ -75,6 +110,7 @@ export function merge(
   ) => combine(base[key], local[key], cloud[key], depth, pick);
   const data = backupSchema.parse({
     version: 2,
+    checkins: mergeCheckins(base, local, cloud, pick),
     profile: map("profile", 1),
     progress: map("progress", 3),
     overrides: map("overrides", 2),
@@ -100,37 +136,47 @@ export async function request(
   return res.json();
 }
 export const ownerKey = "fitness_helper_owner_v1";
+export const lastOwnerKey = "fitness_helper_last_owner_v1";
 export const baseKey = "fitness_helper_baseline_v1";
 export async function sync(
   owner: string,
   local: Backup,
   stillCurrent: () => boolean,
+  interactive = false,
 ) {
-  const previous = localStorage.getItem(ownerKey);
-  if (previous && previous !== owner) throw new Error("owner");
-  const raw = previous && localStorage.getItem(baseKey);
+  const previous =
+    localStorage.getItem(ownerKey) ?? localStorage.getItem(lastOwnerKey);
+  if (previous && previous !== owner) {
+    if (
+      !interactive ||
+      !window.confirm(
+        "本机保留了另一账号的记录。要将这些记录合并到当前账号吗？",
+      )
+    )
+      throw new Error("owner");
+  }
+  const raw = previous === owner && localStorage.getItem(baseKey);
   const base = raw ? backupSchema.parse(JSON.parse(raw)) : empty;
   const remote = await request("read", { owner });
+  if (!stillCurrent()) return null;
   const cloud = remote.data === null ? empty : backupSchema.parse(remote.data);
   let next;
   try {
     next = merge(base, local, cloud);
   } catch (e) {
-    if (!(e instanceof Conflict)) throw e;
+    if (!interactive || !(e instanceof Conflict)) throw e;
     if (
-      confirm(
+      window.confirm(
         "两端都改了同一条记录。点“确定”保留这台设备的版本，点“取消”可改用云端版本。",
       )
     )
       next = merge(base, local, cloud, "local");
-    else if (confirm("改用云端版本？点“取消”会先暂停同步，原记录不动。"))
+    else if (window.confirm("改用云端版本？点“取消”会先暂停同步，原记录不动。"))
       next = merge(base, local, cloud, "cloud");
     else throw new Conflict();
   }
-  if (!stillCurrent()) throw new Conflict();
   if (!equal(next, cloud))
     await request("write", { owner, data: next, revision: remote.revision });
-  if (!stillCurrent()) throw new Conflict();
-  localStorage.setItem(ownerKey, owner);
+  // 写入期间的新编辑由调用方在已确认的快照上重放。
   return next;
 }
