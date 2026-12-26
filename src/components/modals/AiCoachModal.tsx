@@ -1,20 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { goalConfig } from "@/data/plan-data";
+import {buildContext,isUsefulAiQuestion} from "@/lib/ai-coach-shared";
 import {
   buildAiCoachAnswer,
   compactAiAnswer,
-  isUsefulAiQuestion,
   normalizeAiAnswer,
 } from "@/lib/ai-coach-fallback";
-import { getAiContextText, getBmiInfo } from "@/lib/workout-utils";
-import type { AiChatEntry, AiCoachContext, PlanWorkout, UserProfileState } from "@/types/fitness";
+import { getAiContextText } from "@/lib/workout-utils";
+import type { AiChatEntry, PlanWorkout, UserProfileState } from "@/types/fitness";
 
 const AI_REQUEST_TIMEOUT_MS = 10000;
 
 interface AiCoachModalProps {
   open: boolean;
+  completed:number;
+  mealCount:number;
   profile: UserProfileState;
   workout: PlanWorkout | null;
   activeExerciseIndex: number;
@@ -33,13 +34,13 @@ const WELCOME_ENTRY: AiChatEntry = {
 };
 
 const QUICK_PROMPTS = [
-  { label: "腿不舒服", prompt: "腿不舒服了，今天还要练吗？" },
+  { label: "练后晚餐", prompt: "晚上九点练完怎么吃？" },
   { label: "膝盖疼", prompt: "膝盖有点疼，深蹲要不要继续？" },
   { label: "练完很酸", prompt: "练完特别酸，明天怎么恢复？" },
 ];
 
 export default function AiCoachModal({
-  open,
+  open,completed,mealCount,
   profile,
   workout,
   activeExerciseIndex,
@@ -83,34 +84,6 @@ export default function AiCoachModal({
   if (!rendered) return null;
 
   const contextText = `${getAiContextText(profile, workout)}。优先给安全、适合新手的建议。`;
-
-  const buildContextPayload = (): AiCoachContext => {
-    const bmiInfo = getBmiInfo(profile.heightCm, profile.weightKg);
-    return {
-      summary: getAiContextText(profile, workout),
-      profile: {
-        heightCm: profile.heightCm,
-        weightKg: profile.weightKg,
-        bmi: bmiInfo.bmi,
-        bmiLabel: bmiInfo.label,
-        goal: goalConfig[profile.goal]?.label || profile.goal,
-        trainDaysPerWeek: profile.trainDaysPerWeek,
-      },
-      todayWorkout: workout
-        ? {
-            title: workout.title,
-            focus: workout.focus,
-            duration: workout.duration,
-            currentExercise: workout.exercises?.[activeExerciseIndex]?.name || "",
-            exercises: workout.exercises.map((exercise) => ({
-              name: exercise.name,
-              sets: exercise.sets,
-              note: exercise.note,
-            })),
-          }
-        : null,
-    };
-  };
 
   const askAiCoach = async (rawQuestion: string) => {
     const cleanQuestion = rawQuestion.trim();
@@ -161,7 +134,7 @@ export default function AiCoachModal({
         signal: controller.signal,
         body: JSON.stringify({
           question: cleanQuestion,
-          context: buildContextPayload(),
+          context: buildContext(profile,workout,activeExerciseIndex,completed,mealCount),
         }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -175,7 +148,7 @@ export default function AiCoachModal({
       setMessages((prev) =>
         prev.map((item) =>
           item.id === pendingId
-            ? { ...item, answer: { ...fallback, warning: "稳住节奏继续变强" } }
+            ? { ...item, answer: fallback }
             : item,
         ),
       );
@@ -252,6 +225,7 @@ export default function AiCoachModal({
           <textarea
             ref={inputRef}
             id="aiQuestionInput"
+            maxLength={800}
             rows={3}
             placeholder="比如：腿不舒服了，今天还要练腿吗？"
             value={questionInput}

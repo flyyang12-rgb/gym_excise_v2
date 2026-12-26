@@ -1,14 +1,6 @@
 import type { AiCoachAnswer, PlanWorkout } from "@/types/fitness";
 
-const TRAINING_SIGNAL_REGEX =
-  /练|训练|动作|组|重量|次数|恢复|拉伸|热身|深蹲|卷腹|卧推|硬拉|划船|推举|跑步|慢走|核心|饮食|蛋白|减脂|增肌|腿|膝|腰|背|肩|腕|肘|酸|疼|痛|麻|肿|抽筋/;
-
-export function isUsefulAiQuestion(question: string): boolean {
-  const text = question.replace(/\s+/g, "");
-  if (text.length < 3) return false;
-  if (!/[\u4e00-\u9fa5a-zA-Z0-9]/.test(text)) return false;
-  return TRAINING_SIGNAL_REGEX.test(text);
-}
+import { trainingSignal, foodSignal, urgentSignal, cautionSignal } from "./ai-coach-shared";
 
 export function buildAiCoachAnswer(
   question: string,
@@ -24,7 +16,28 @@ export function buildAiCoachAnswer(
   const hasShoulderSignal = /肩|手腕|腕|肘|胳膊|手臂/.test(text);
   const hasSorenessSignal = /酸|酸痛|疲劳|累|恢复|抽筋/.test(text);
   const hasPainSignal = /疼|痛|不舒服|刺|麻|肿|扭|拉伤/.test(text);
-  const hasTrainingSignal = TRAINING_SIGNAL_REGEX.test(text);
+  const hasTrainingSignal = trainingSignal.test(text);
+  if (urgentSignal.test(text))
+    return {
+      title: "先停下来",
+      lead: "立即停止运动，请身边的人协助并联系当地急救服务。",
+      steps: [],
+      warning: "身体安全放在首位",
+    };
+  if (cautionSignal.test(text) || hasPainSignal)
+    return {
+      title: "先暂停训练",
+      lead: "先停止运动，避免继续负重。症状明显或持续时请及时就医。",
+      steps: [],
+      warning: "身体安全放在首位",
+    };
+  if (foodSignal.test(text))
+    return {
+      title: "晚间搭配",
+      lead: "练前饿了可选香蕉和酸奶，练后试试鸡肉饭配青菜，份量按胃口调整。",
+      steps: [],
+      warning: "吃练睡稳继续变强",
+    };
 
   if (!hasTrainingSignal) {
     return {
@@ -62,10 +75,10 @@ export function buildAiCoachAnswer(
     };
   }
 
-  if (hasSorenessSignal || hasPainSignal) {
+  if (hasSorenessSignal) {
     return {
       title: "可以轻练",
-      lead: "普通酸就轻活动，刺痛肿麻就绕开疼点，先把安全放在前面。",
+      lead: "普通酸可以轻活动，出现刺痛、肿胀或麻木请先停下并就医。",
       steps: [],
       warning: "稳住节奏继续变强",
     };
@@ -89,12 +102,14 @@ export function buildAiCoachAnswer(
 }
 
 export function cleanAnswerText(value?: string): string {
-  return String(value || "").replace(/\s+/g, " ").trim();
+  return String(value || "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function normalizeTrainingPrinciple(value?: string): string {
   const text = String(value || "").replace(/[^\u4e00-\u9fa5]/g, "");
-  if (text.length >= 8 && !/[不停疼痛伤病医麻肿]/.test(text)) return text.slice(0, 8);
+  if (text.length >= 8) return text.slice(0, 8);
   return "稳住节奏继续变强";
 }
 

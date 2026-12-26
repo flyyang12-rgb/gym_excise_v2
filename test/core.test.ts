@@ -1,0 +1,312 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  getNearestPlanId,
+  getPlanByFrequency,
+  countCompletedExercises,
+  defaultState,
+  weekProgress,
+  completedThisWeek,
+} from "../src/lib/workout-utils";
+import { getExerciseGuide } from "../src/data/exercise-guides";
+import { ids, optionsFor } from "../src/data/exercise-swaps";
+import { mealGuide } from "../src/data/nutrition-guide";
+import {
+  corruptBackupKey,
+  empty,
+  loadData,
+  parseBackup,
+  keys,
+  sessionKey,
+  type Meal,
+} from "../src/lib/storage";
+import { lastWeight } from "../src/lib/sessions";
+import { merge, Conflict, equal } from "../src/lib/sync";
+import {
+  buildContext,
+  contextSchema,
+  isUsefulAiQuestion,
+} from "../src/lib/ai-coach-shared";
+import { buildAiCoachAnswer } from "../src/lib/ai-coach-fallback";
+import { admit } from "../src/lib/http";
+import { POST } from "../src/app/api/ai-coach/route";
+const plan = getPlanByFrequency(4, "muscleGain");
+const monday = "2026-12-21",
+  wednesday = "2026-12-23";
+const now = new Date(wednesday + "T19:00:00");
+const checks = (i: number) =>
+  Object.fromEntries(plan[i].exercises.map((e) => [e.name, true]));
+test("周三保留周二，跨日续练，练完转恢复，下周重置", () => {
+  const store = { [monday]: { [plan[0].id]: checks(0) } };
+  assert.equal(getNearestPlanId(plan, store, now), plan[1].id);
+  assert.equal(
+    getNearestPlanId(plan, store, new Date("2026-12-28T00:01:00")),
+    plan[0].id,
+  );
+  const full = {
+    [monday]: Object.fromEntries(plan.map((w, i) => [w.id, checks(i)])),
+  };
+  assert.equal(getNearestPlanId(plan, full, now), plan.at(-1)?.id);
+  const partial = weekProgress(
+    { ...store, [wednesday]: { [plan[0].id]: { 平板卧推: false } } },
+    now,
+  );
+  assert.equal(
+    countCompletedExercises(partial, plan[0], wednesday).completed,
+    4,
+  );
+});
+test("动作 ID 稳定，替换后使用原始打卡名与旧别名", () => {
+  const workout = getPlanByFrequency(4, "muscleGain", {
+    "push.bench-press": "chest-press",
+  })[0];
+  const e = workout.exercises[0];
+  assert.equal(e.name, "坐姿器械推胸");
+  assert.equal(e.equipment, "cable");
+  assert.equal(e.slotId, plan[0].exercises[0].slotId);
+  assert.equal(
+    countCompletedExercises(
+      { [monday]: { [workout.id]: { 平板卧推: true, "夹胸 / 飞鸟": true } } },
+      workout,
+      monday,
+    ).completed,
+    2,
+  );
+  for (const goal of ["muscleGain", "fatLoss"] as const)
+    for (const freq of [3, 4, 5] as const) {
+      const all = getPlanByFrequency(freq, goal).flatMap((w) => w.exercises);
+      assert.equal(new Set(all.map((e) => e.slotId)).size, all.length);
+      for (const ex of all) {
+        assert.ok(ex.exerciseId);
+        for (const alt of optionsFor(ex, goal === "fatLoss")) {
+          assert.ok(ids[alt.name]);
+          assert.ok(
+            getExerciseGuide(alt, { mediaEnabled: false }).hasSpecificGuide,
+            alt.name,
+          );
+          if (ex.timerSegments)
+            assert.equal(alt.durationSeconds, ex.durationSeconds);
+        }
+      }
+    }
+});
+const session = {
+  date: monday,
+  slotId: "push.bench-press",
+  exerciseId: "bench-press",
+  weight: null,
+  sets: [{ weight: 25, reps: 8 }],
+};
+const sessions = { [sessionKey(session)]: session };
+test("按组重量回显隔离日期和动作，单数字优先", () => {
+  assert.equal(lastWeight(sessions, "bench-press", wednesday), 25);
+  assert.equal(lastWeight(sessions, "bench-press", monday), null);
+  assert.equal(lastWeight(sessions, "db-press", wednesday), null);
+  assert.equal(
+    lastWeight({ a: { ...session, weight: 30 } }, "bench-press", wednesday),
+    30,
+  );
+});
+test("四种饮食场景均有两个时段和即买搭配", () => {
+  const scenes = new Set();
+  for (const goal of ["muscleGain", "fatLoss"] as const)
+    for (const train of [true, false]) {
+      const guide = mealGuide(goal, train);
+      scenes.add(JSON.stringify(guide));
+      assert.equal(guide.length, 2);
+      for (const slot of guide)
+        assert.ok(slot.options.length >= 2 && slot.options.length <= 3);
+      assert.equal(guide[1].title.includes("练后"), train);
+    }
+  assert.equal(scenes.size, 4);
+});
+const meal: Meal = {
+  date: monday,
+  id: "meal",
+  meal: "snack",
+  food: "牛奶",
+  portion: "",
+  calories: null,
+  protein: null,
+  carbs: null,
+  fat: null,
+};
+const backup = {
+  ...empty,
+  sessions,
+  nutrition: [meal],
+  progress: { [monday]: { [plan[0].id]: checks(0) } },
+  overrides: { [monday]: { "push.bench-press": "chest-press" } },
+};
+test("备份往返及旧格式迁移，拒绝错误结构与值", () => {
+  assert.deepEqual(parseBackup(JSON.parse(JSON.stringify(backup))), backup);
+  assert.deepEqual(
+    parseBackup({ progress: backup.progress, notes: [] }, backup),
+    backup,
+  );
+  assert.deepEqual(
+    parseBackup({ [keys.progress]: backup.progress, [keys.notes]: [] })
+      .progress,
+    backup.progress,
+  );
+  for (const bad of [
+    { version: 3 },
+    { extra: 1 },
+    { progress: { [monday]: { [plan[0].id]: { 卧推: "yes" } } } },
+    { nutrition: [meal, meal] },
+    { nutrition: [{ ...meal, date: "2026-02-30" }] },
+    { nutrition: [{ ...meal, protein: -1 }] },
+    { sessions: { bad: session } },
+    { overrides: { [monday]: { "bad slot!": "bad" } } },
+    { notes: [{ id: "a", text: "x", createdAt: "today" }] },
+  ])
+    assert.throws(() => parseBackup({ ...backup, ...bad }));
+});
+test("改名或单条损坏不会清空其他有效本地记录，并保留原始备份", () => {
+  const renamedSession = {
+    date: monday,
+    slotId: "legacy.old-slot",
+    exerciseId: "legacy-exercise",
+    weight: 42.5,
+    sets: [],
+  };
+  const bag = new Map<string, string>();
+  const prevStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (k: string) => bag.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        bag.set(k, v);
+      },
+      removeItem: (k: string) => {
+        bag.delete(k);
+      },
+    },
+  });
+  try {
+    bag.set(
+      keys.sessions,
+      JSON.stringify({
+        [sessionKey(renamedSession)]: renamedSession,
+        broken: { bad: true },
+      }),
+    );
+    bag.set(
+      keys.overrides,
+      JSON.stringify({
+        [monday]: { "legacy.old-slot": "legacy-exercise" },
+      }),
+    );
+    bag.set(keys.nutrition, JSON.stringify([meal, { id: "bad", food: "" }]));
+    const loaded = loadData();
+    assert.equal(loaded.warning, true);
+    assert.deepEqual(
+      loaded.data.sessions[sessionKey(renamedSession)],
+      renamedSession,
+    );
+    assert.equal(
+      loaded.data.overrides[monday]?.["legacy.old-slot"],
+      "legacy-exercise",
+    );
+    assert.equal(loaded.data.nutrition.length, 1);
+    assert.equal(loaded.data.nutrition[0].id, meal.id);
+    assert.ok(bag.has(corruptBackupKey));
+  } finally {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: prevStorage,
+    });
+  }
+});
+test("同步合并不同记录，识别删除和双端冲突，重复合并幂等", () => {
+  const result = merge(
+    empty,
+    { ...empty, sessions },
+    { ...empty, nutrition: [meal] },
+  );
+  assert.deepEqual(result, { ...empty, sessions, nutrition: [meal] });
+  assert.deepEqual(merge(result, result, result), result);
+  assert.deepEqual(
+    merge(result, result, { ...result, nutrition: [] }).nutrition,
+    [],
+  );
+  assert.throws(
+    () =>
+      merge(
+        result,
+        { ...result, nutrition: [] },
+        { ...result, nutrition: [{ ...meal, portion: "半杯" }] },
+      ),
+    Conflict,
+  );
+});
+test("问题范围、医疗优先、上下文白名单与默认身体数据", () => {
+  for (const question of [
+    "练后吃什么",
+    "晚餐怎么选",
+    "外卖怎么点",
+    "需要多少碳水",
+  ])
+    assert.ok(isUsefulAiQuestion(question));
+  for (const q of ["吃啥", "天气怎么样", "练".repeat(801)])
+    assert.ok(!isUsefulAiQuestion(q));
+  assert.match(buildAiCoachAnswer("胸痛能练腿吗").lead, /急救/);
+  const ctx = buildContext(defaultState, plan[0], 0, 1, 0);
+  assert.ok(!ctx.profile.body && !ctx.nutrition);
+  const safe = contextSchema.parse({
+    ...ctx,
+    notes: "secret",
+    todayWorkout: {
+      ...ctx.todayWorkout,
+      title: "长".repeat(500),
+      exercises: Array(20).fill({ name: "a", sets: "1", junk: "secret" }),
+    },
+  });
+  assert.ok(!JSON.stringify(safe).includes("secret"));
+  assert.equal(safe.todayWorkout?.exercises.length, 6);
+  assert.equal(safe.todayWorkout?.title.length, 80);
+  assert.throws(() =>
+    contextSchema.parse({ ...ctx, profile: { goal: "other" } }),
+  );
+});
+test("AI 拒绝非同源、超大请求、错误上下文，限流可恢复", async () => {
+  const call = (body: unknown, origin = "https://local.test") =>
+    POST(
+      new Request("https://local.test/api/ai-coach", {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: { "content-type": "application/json", origin },
+      }),
+    );
+  assert.equal((await call({}, "https://different.invalid")).status, 403);
+  assert.equal((await call({ question: "吃".repeat(6000) })).status, 413);
+  assert.equal(
+    (await call({ question: "练后吃啥", context: { version: 1 } })).status,
+    400,
+  );
+  assert.equal((await call({ question: "胸痛能练吗" })).status, 200);
+  for (let i = 0; i < 7; i++) await call({});
+  assert.equal((await call({})).status, 429);
+  for (let i = 0; i < 10; i++) assert.equal(admit("test", i), true);
+  assert.equal(admit("test", 11), false);
+  assert.equal(admit("test", 60000), true);
+});
+
+test("JSONB 对象顺序无关，组的顺序保留", () => {
+  assert.ok(
+    equal({ a: 1, other: { b: 2, c: 3 } }, { other: { c: 3, b: 2 }, a: 1 }),
+  );
+  assert.ok(!equal([1, 2], [2, 1]));
+});
+test("切换目标仍保留本周已练次数，恢复日不计入", () => {
+  const cardio = getPlanByFrequency(3, "fatLoss")[0];
+  const day = {
+    [plan[0].id]: checks(0),
+    [plan[4].id]: checks(4),
+    [cardio.id]: Object.fromEntries(
+      cardio.exercises.map((e) => [e.name, true]),
+    ),
+  };
+  assert.equal(completedThisWeek({ [monday]: day }, monday), 2);
+});

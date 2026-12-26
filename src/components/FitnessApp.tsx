@@ -1,10 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { localFitnessStorage } from "@/lib/storage";
+import {
+  createId,
+  empty,
+  loadData,
+  saveData,
+  type Backup,
+} from "@/lib/storage";
+import {
+  weekProgress,
+  completedThisWeek,
+  weeklyCount,
+  getWeekdayIndex,
+} from "@/lib/workout-utils";
+import { recentChange } from "@/lib/sessions";
+import NutritionModule from "./nutrition/NutritionModule";
+import DataTools from "./DataTools";
+import ui from "./Records.module.css";
 import {
   APP_VERSION,
-  defaultState,
   getNearestPlanId,
   getPlanByFrequency,
   isMediaEnabled,
@@ -19,7 +34,6 @@ import type {
   PlanWorkout,
   ProgressStore,
   TrainingNote,
-  UserProfileState,
 } from "@/types/fitness";
 import ActionDock from "./ActionDock";
 import EquipmentModule from "./EquipmentModule";
@@ -35,17 +49,48 @@ export default function FitnessApp() {
   const mediaEnabled = isMediaEnabled();
 
   const [mounted, setMounted] = useState(false);
-  const [profile, setProfile] = useState<UserProfileState>(defaultState);
+  const [data, setData] = useState(empty);
+  const { profile, progress: progressStore, notes: trainingNotes } = data;
+  const [date, setDate] = useState(() => todayKey());
+  const [warning, setWarning] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [manualDay, setManualDay] = useState(false);
+  const previous = useRef(empty);
+  const weekly = useMemo(
+    () => weekProgress(progressStore),
+    [progressStore, date],
+  );
+  useEffect(() => {
+    if (!mounted || previous.current === data) return;
+    try {
+      saveData(data, previous.current);
+      previous.current = data;
+    } catch {
+      setWarning("浏览器存储空间不足或不可用，请导出备份。");
+    }
+  }, [data, mounted]);
+  const restore = (next: Backup) => {
+    saveData(next);
+    previous.current = next;
+    setData(next);
+    setRevision((r) => r + 1);
+    setActiveExerciseIndex(0);
+    setActiveDayId("");
+    setManualDay(false);
+    setWarning("");
+    stretchPromptedWorkoutsRef.current.clear();
+  };
   const [activeModule, setActiveModule] = useState<ModuleKey>("training");
   const [activeDayId, setActiveDayId] = useState<string>("");
   const [activeExerciseIndex, setActiveExerciseIndex] = useState(0);
   const [stepMotion, setStepMotion] = useState<"forward" | "back">("forward");
-  const [progressStore, setProgressStore] = useState<ProgressStore>({});
-  const [trainingNotes, setTrainingNotes] = useState<TrainingNote[]>([]);
   const [returnScrollY, setReturnScrollY] = useState<number | null>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
-  const [equipmentJump, setEquipmentJump] = useState<{ key: EquipmentKey; nonce: number } | null>(null);
-  const [versionTitle, setVersionTitle] = useState(`当前版本 v${APP_VERSION}`);
+  const [equipmentJump, setEquipmentJump] = useState<{
+    key: EquipmentKey;
+    nonce: number;
+  } | null>(null);
+  const versionTitle = `当前版本 v${APP_VERSION}`;
 
   // 弹窗状态
   const [bmiModalOpen, setBmiModalOpen] = useState(false);
@@ -60,31 +105,58 @@ export default function FitnessApp() {
   const stretchPromptedWorkoutsRef = useRef<Set<string>>(new Set());
 
   const plan = useMemo(
-    () => getPlanByFrequency(profile.trainDaysPerWeek, profile.goal),
-    [profile.trainDaysPerWeek, profile.goal],
+    () =>
+      getPlanByFrequency(
+        profile.trainDaysPerWeek,
+        profile.goal,
+        data.overrides[date],
+      ),
+    [profile.trainDaysPerWeek, profile.goal, data.overrides, date],
   );
 
-  // 客户端挂载后读取 localStorage 并自动选中最近训练日
   useEffect(() => {
-    setProgressStore(localFitnessStorage.loadProgress());
-    setTrainingNotes(localFitnessStorage.loadNotes());
-    setActiveDayId(getNearestPlanId(getPlanByFrequency(defaultState.trainDaysPerWeek, defaultState.goal)));
+    const loaded = loadData();
+    previous.current = loaded.data;
+    setData(loaded.data);
+    if (loaded.warning)
+      setWarning("部分本地记录暂时无法读取，请检查浏览器存储。");
     setMounted(true);
+    const refresh = () => setDate(todayKey());
+    // 另一标签页退出后，清掉当前页内存中仍可见的旧账户记录。
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key === "fitness_helper_owner_v1" &&
+        event.oldValue &&
+        !event.newValue
+      )
+        location.reload();
+    };
+    window.addEventListener("storage", onStorage);
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
-
-  // 目标或频率变化导致当前 dayId 不在新计划中时，自动切到最近训练日
   useEffect(() => {
-    if (!mounted) return;
-    if (!plan.some((item) => item.id === activeDayId)) {
-      setActiveDayId(getNearestPlanId(plan));
+    setActiveDayId("");
+    setActiveExerciseIndex(0);
+    setManualDay(false);
+  }, [date]);
+  useEffect(() => {
+    if (mounted && !plan.some((item) => item.id === activeDayId)) {
+      setActiveDayId(getNearestPlanId(plan, progressStore));
     }
-  }, [mounted, plan, activeDayId]);
+  }, [mounted, plan, activeDayId, progressStore]);
 
   const activeWorkout = useMemo(() => {
     return plan.find((item) => item.id === activeDayId) || plan[0] || null;
   }, [plan, activeDayId]);
 
-  const hasOpenModal = bmiModalOpen || aiModalOpen || tutorialOpen || stretchModalState.open;
+  const hasOpenModal =
+    bmiModalOpen || aiModalOpen || tutorialOpen || stretchModalState.open;
 
   // 弹窗打开时锁定 body 滚动并支持 Escape 关闭与焦点循环
   useEffect(() => {
@@ -100,7 +172,9 @@ export default function FitnessApp() {
         setBmiModalOpen(false);
         setAiModalOpen(false);
         setTutorialOpen(false);
-        setStretchModalState((prev) => (prev.open ? { ...prev, open: false } : prev));
+        setStretchModalState((prev) =>
+          prev.open ? { ...prev, open: false } : prev,
+        );
         return;
       }
       if (event.key !== "Tab" || !hasOpenModal) return;
@@ -113,7 +187,9 @@ export default function FitnessApp() {
         modal.querySelectorAll<HTMLElement>(
           'button:not([disabled]):not([hidden]), a[href]:not([hidden]), input:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
         ),
-      ).filter((item) => item.getClientRects().length > 0 && !item.closest("[inert]"));
+      ).filter(
+        (item) => item.getClientRects().length > 0 && !item.closest("[inert]"),
+      );
       if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -138,60 +214,39 @@ export default function FitnessApp() {
     return () => window.removeEventListener("scroll", updateScroll);
   }, []);
 
-  // 拉取最新提交时间用于版本徽章 tooltip（失败时静默保持默认版本）
-  useEffect(() => {
-    let cancelled = false;
-    fetch("https://api.github.com/repos/flyyang12-rgb/gym_excise_plus/commits/main", {
-      headers: { Accept: "application/vnd.github+json" },
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((payload) => {
-        if (cancelled || !payload?.commit?.committer?.date) return;
-        const parts = new Intl.DateTimeFormat("zh-CN", {
-          timeZone: "Asia/Shanghai",
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        }).formatToParts(new Date(payload.commit.committer.date));
-        const map = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-        const commitTime = `${map.year}.${map.month}.${map.day} ${map.hour}:${map.minute}`;
-        const commitSha = payload.sha?.slice(0, 7) || "";
-        setVersionTitle(`当前版本 v${APP_VERSION} · 最后提交 ${commitTime} ${commitSha}`.trim());
-      })
-      .catch(() => {
-        // GitHub 不可用时保留默认版本文案
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const promptPostWorkoutStretch = useCallback((workout: PlanWorkout, wasComplete: boolean, nextStore: ProgressStore) => {
-    if (wasComplete || !isWorkoutComplete(nextStore, workout)) return;
-    const key = `${todayKey()}:${workout.id}`;
-    if (stretchPromptedWorkoutsRef.current.has(key)) return;
-    stretchPromptedWorkoutsRef.current.add(key);
-    setStretchModalState({ open: true, automatic: true, workout });
-  }, []);
+  const promptPostWorkoutStretch = useCallback(
+    (workout: PlanWorkout, wasComplete: boolean, nextStore: ProgressStore) => {
+      if (wasComplete || !isWorkoutComplete(weekProgress(nextStore), workout))
+        return;
+      const key = `${todayKey()}:${workout.id}`;
+      if (stretchPromptedWorkoutsRef.current.has(key)) return;
+      stretchPromptedWorkoutsRef.current.add(key);
+      setStretchModalState({ open: true, automatic: true, workout });
+    },
+    [],
+  );
 
   const handleChangeGoal = useCallback((goal: GoalKey) => {
-    setProfile((prev) => ({ ...prev, goal }));
+    setData((d) => ({ ...d, profile: { ...d.profile, goal } }));
+    setManualDay(false);
     setActiveDayId("");
     setActiveExerciseIndex(0);
     setStepMotion("forward");
   }, []);
 
   const handleChangeFrequency = useCallback((frequency: Frequency) => {
-    setProfile((prev) => ({ ...prev, trainDaysPerWeek: frequency }));
+    setData((d) => ({
+      ...d,
+      profile: { ...d.profile, trainDaysPerWeek: frequency },
+    }));
+    setManualDay(false);
     setActiveDayId("");
     setActiveExerciseIndex(0);
     setStepMotion("forward");
   }, []);
 
   const handleSelectDay = useCallback((dayId: string) => {
+    setManualDay(true);
     setActiveDayId((prev) => {
       if (prev !== dayId) {
         setActiveExerciseIndex(0);
@@ -201,14 +256,25 @@ export default function FitnessApp() {
     });
   }, []);
 
-  const handleSelectExercise = useCallback((index: number, motion: "forward" | "back") => {
-    setStepMotion(motion);
-    setActiveExerciseIndex(index);
-  }, []);
+  const handleSelectExercise = useCallback(
+    (index: number, motion: "forward" | "back") => {
+      setStepMotion(motion);
+      setActiveExerciseIndex(index);
+    },
+    [],
+  );
 
   const handleToggleExerciseComplete = useCallback(
-    (workout: PlanWorkout, exerciseName: string, checked: boolean, exerciseIndex: number) => {
-      const wasComplete = isWorkoutComplete(progressStore, workout);
+    (
+      workout: PlanWorkout,
+      exerciseName: string,
+      checked: boolean,
+      exerciseIndex: number,
+    ) => {
+      const wasComplete = isWorkoutComplete(
+        weekProgress(progressStore),
+        workout,
+      );
       const day = todayKey();
       const nextStore: ProgressStore = {
         ...progressStore,
@@ -220,10 +286,9 @@ export default function FitnessApp() {
           },
         },
       };
-      setProgressStore(nextStore);
-      localFitnessStorage.saveProgress(nextStore);
+      setData((d) => ({ ...d, progress: nextStore }));
 
-      const nowComplete = isWorkoutComplete(nextStore, workout);
+      const nowComplete = isWorkoutComplete(weekProgress(nextStore), workout);
       if (nowComplete) {
         promptPostWorkoutStretch(workout, wasComplete, nextStore);
         return { startRestNextIndex: null, advanceToIndex: null };
@@ -244,13 +309,16 @@ export default function FitnessApp() {
 
   const handleCompleteWorkout = useCallback(
     (workout: PlanWorkout) => {
-      const wasComplete = isWorkoutComplete(progressStore, workout);
+      const wasComplete = isWorkoutComplete(
+        weekProgress(progressStore),
+        workout,
+      );
       const day = todayKey();
       const nextWorkoutMap: Record<string, boolean> = {
         ...((progressStore[day] || {})[workout.id] || {}),
       };
       workout.exercises.forEach((exercise) => {
-        nextWorkoutMap[exercise.name] = true;
+        nextWorkoutMap[exercise.originalName] = true;
       });
       const nextStore: ProgressStore = {
         ...progressStore,
@@ -259,20 +327,22 @@ export default function FitnessApp() {
           [workout.id]: nextWorkoutMap,
         },
       };
-      setProgressStore(nextStore);
-      localFitnessStorage.saveProgress(nextStore);
+      setData((d) => ({ ...d, progress: nextStore }));
       promptPostWorkoutStretch(workout, wasComplete, nextStore);
     },
     [progressStore, promptPostWorkoutStretch],
   );
 
-  const handleSelectModule = useCallback((moduleName: ModuleKey, scrollToTop = true) => {
-    setReturnScrollY(null);
-    setActiveModule(moduleName);
-    if (scrollToTop) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  }, []);
+  const handleSelectModule = useCallback(
+    (moduleName: ModuleKey, scrollToTop = true) => {
+      setReturnScrollY(null);
+      setActiveModule(moduleName);
+      if (scrollToTop) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [],
+  );
 
   const handleJumpToEquipment = useCallback((equipment: EquipmentKey) => {
     setReturnScrollY(window.scrollY);
@@ -294,17 +364,31 @@ export default function FitnessApp() {
   const handleAddNote = useCallback(
     (text: string) => {
       const nextNotes: TrainingNote[] = [
-        { id: String(Date.now()), text, createdAt: new Date().toISOString() },
+        { id: createId(), text, createdAt: new Date().toISOString() },
         ...trainingNotes,
-      ].slice(0, 20);
-      setTrainingNotes(nextNotes);
-      localFitnessStorage.saveNotes(nextNotes);
+      ];
+      setData((d) => ({ ...d, notes: nextNotes }));
     },
     [trainingNotes],
   );
 
   const activeExercise = activeWorkout?.exercises[activeExerciseIndex] || null;
 
+  const count = completedThisWeek(weekly, date);
+  const change = recentChange(data.sessions);
+  const todayMeals = data.nutrition.filter((r) => r.date === date);
+  const trainingDay = manualDay
+    ? activeWorkout?.type === "train"
+    : plan.some(
+        (w) =>
+          w.type === "train" &&
+          (getWeekdayIndex(w.day) === new Date().getDay() ||
+            Object.values(progressStore[date]?.[w.id] ?? {}).some(Boolean)),
+      );
+  const openNutrition = () => {
+    setManualDay(true);
+    handleSelectModule("nutrition");
+  };
   return (
     <>
       <div className="app-shell">
@@ -317,7 +401,22 @@ export default function FitnessApp() {
           activeWorkout={activeWorkout}
           activeExerciseIndex={activeExerciseIndex}
           stepMotion={stepMotion}
-          progressStore={progressStore}
+          progressStore={weekly}
+          weeklyCompletedCount={count}
+          key={revision}
+          record={{
+            date,
+            sessions: data.sessions,
+            onSessions: (sessions) => setData((d) => ({ ...d, sessions })),
+            onSwap: (slot, id) =>
+              setData((d) => {
+                const changes = { ...d.overrides[date] };
+                if (id) changes[slot] = id;
+                else delete changes[slot];
+                return { ...d, overrides: { ...d.overrides, [date]: changes } };
+              }),
+          }}
+          onNutrition={openNutrition}
           mediaEnabled={mediaEnabled}
           versionTitle={versionTitle}
           onChangeGoal={handleChangeGoal}
@@ -328,13 +427,42 @@ export default function FitnessApp() {
           onCompleteWorkout={handleCompleteWorkout}
           onOpenTutorial={() => setTutorialOpen(true)}
           onOpenStretchModal={() =>
-            activeWorkout && setStretchModalState({ open: true, automatic: false, workout: activeWorkout })
+            activeWorkout &&
+            setStretchModalState({
+              open: true,
+              automatic: false,
+              workout: activeWorkout,
+            })
           }
           onJumpToEquipment={handleJumpToEquipment}
-          onUpdateProfileField={(patch) => setProfile((prev) => ({ ...prev, ...patch }))}
+          onUpdateProfileField={(patch) =>
+            setData((d) => ({ ...d, profile: { ...d.profile, ...patch } }))
+          }
         />
 
+        {mounted && (
+          <NutritionModule
+            key={"food" + revision + date}
+            active={activeModule === "nutrition"}
+            goal={profile.goal}
+            train={trainingDay}
+            today={date}
+            records={data.nutrition}
+            onChange={(nutrition) => setData((d) => ({ ...d, nutrition }))}
+          />
+        )}
         <EquipmentModule
+          overview={
+            <section className={ui.summary}>
+              <h3>本周概览</h3>
+              <p>
+                本周已练 {count} 次 ·{" "}
+                {count ? "练了就算数" : "按自己的节奏开始"}
+              </p>
+              {change && <p>{change}</p>}
+            </section>
+          }
+          tools={<DataTools data={data} restore={restore} warning={warning} />}
           active={activeModule === "equipment"}
           goal={profile.goal}
           notes={trainingNotes}
@@ -352,7 +480,10 @@ export default function FitnessApp() {
         />
       </div>
 
-      <TabBar activeModule={activeModule} onSelectModule={(mod) => handleSelectModule(mod, true)} />
+      <TabBar
+        activeModule={activeModule}
+        onSelectModule={(mod) => handleSelectModule(mod, true)}
+      />
 
       <ActionDock
         showBackToTop={showBackToTop}
@@ -372,21 +503,31 @@ export default function FitnessApp() {
       <StretchModal
         open={stretchModalState.open}
         automatic={stretchModalState.automatic}
+        onNutrition={openNutrition}
         workout={stretchModalState.workout}
         mediaEnabled={mediaEnabled}
-        onClose={() => setStretchModalState((prev) => ({ ...prev, open: false }))}
+        onClose={() =>
+          setStretchModalState((prev) => ({ ...prev, open: false }))
+        }
       />
 
       <BmiModal
         open={bmiModalOpen}
         heightCm={profile.heightCm}
         weightKg={profile.weightKg}
-        onApply={(heightCm, weightKg) => setProfile((prev) => ({ ...prev, heightCm, weightKg }))}
+        onApply={(heightCm, weightKg) =>
+          setData((d) => ({
+            ...d,
+            profile: { ...d.profile, heightCm, weightKg },
+          }))
+        }
         onClose={() => setBmiModalOpen(false)}
       />
 
       <AiCoachModal
         open={aiModalOpen}
+        completed={weeklyCount(plan, weekly)}
+        mealCount={todayMeals.length}
         profile={profile}
         workout={activeWorkout}
         activeExerciseIndex={activeExerciseIndex}

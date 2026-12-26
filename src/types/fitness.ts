@@ -1,6 +1,6 @@
 export type GoalKey = "muscleGain" | "fatLoss";
 export type Frequency = 3 | 4 | 5;
-export type ModuleKey = "training" | "equipment" | "stretch";
+export type ModuleKey = "training" | "equipment" | "stretch" | "nutrition";
 export type GuideTabKey = "steps" | "breathing" | "mistakes" | "alternative";
 
 export type EquipmentKey =
@@ -62,7 +62,14 @@ export interface PlanScheduleEntry {
   key: string;
 }
 
+export interface PlannedExercise extends ExerciseItem {
+  exerciseId: string;
+  slotId: string;
+  originalName: string;
+}
+
 export interface PlanWorkout extends WorkoutTemplate {
+  exercises: PlannedExercise[];
   id: string;
   day: string;
   type: "train" | "recovery";
@@ -167,27 +174,4 @@ export interface AiChatEntry {
   role: "user" | "assistant";
   text?: string;
   answer?: AiCoachAnswer;
-}
-
-export interface AiCoachContext {
-  summary: string;
-  profile: {
-    heightCm: number | null;
-    weightKg: number | null;
-    bmi: string;
-    bmiLabel: string;
-    goal: string;
-    trainDaysPerWeek: Frequency;
-  };
-  todayWorkout: {
-    title: string;
-    focus: string;
-    duration: string;
-    currentExercise: string;
-    exercises: Array<{
-      name: string;
-      sets: string;
-      note?: string;
-    }>;
-  } | null;
 }

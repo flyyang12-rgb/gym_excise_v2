@@ -5820,6 +5820,7 @@ body.has-modal-open {
 .app-module-page .recovery-card, .app-module-page .recovery-card + .recovery-card { min-height: 120px; background: var(--surface); box-shadow: none; }
 .app-module-page .recovery-card::after { display: none; }
 .app-tabbar {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   left: 50%;
   right: auto;
   bottom: 18px;

@@ -6,6 +6,8 @@ import { formatNoteDate } from "@/lib/workout-utils";
 import type { EquipmentKey, GoalKey, TrainingNote } from "@/types/fitness";
 
 interface EquipmentModuleProps {
+  overview: React.ReactNode;
+  tools: React.ReactNode;
   active: boolean;
   goal: GoalKey;
   notes: TrainingNote[];
@@ -16,6 +18,8 @@ interface EquipmentModuleProps {
 }
 
 export default function EquipmentModule({
+  overview,
+  tools,
   active,
   goal,
   notes,
@@ -28,7 +32,15 @@ export default function EquipmentModule({
     () =>
       goal === "fatLoss"
         ? ["treadmill", "bike", "cable", "dumbbell"]
-        : ["treadmill", "elliptical", "bike", "cable", "smith", "bench", "dumbbell"],
+        : [
+            "treadmill",
+            "elliptical",
+            "bike",
+            "cable",
+            "smith",
+            "bench",
+            "dumbbell",
+          ],
     [goal],
   );
 
@@ -37,7 +49,9 @@ export default function EquipmentModule({
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [listHeight, setListHeight] = useState<number | undefined>(undefined);
-  const [highlightedKey, setHighlightedKey] = useState<EquipmentKey | null>(null);
+  const [highlightedKey, setHighlightedKey] = useState<EquipmentKey | null>(
+    null,
+  );
   const [noteFormOpen, setNoteFormOpen] = useState(false);
   const [noteText, setNoteText] = useState("");
 
@@ -53,10 +67,14 @@ export default function EquipmentModule({
     (index: number, instant = false) => {
       const list = listRef.current;
       if (!list || !order.length) return;
-      const slides = Array.from(list.querySelectorAll<HTMLElement>("[data-carousel-slide]"));
+      const slides = Array.from(
+        list.querySelectorAll<HTMLElement>("[data-carousel-slide]"),
+      );
       if (!slides.length) return;
       const nextIndex = Math.max(0, Math.min(slides.length - 1, index));
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const reduceMotion = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      )?.matches;
       setActiveIndex(nextIndex);
       list.scrollTo({
         left: slides[nextIndex].offsetLeft - slides[0].offsetLeft,
@@ -74,9 +92,11 @@ export default function EquipmentModule({
     const list = listRef.current;
     if (list) {
       list.scrollLeft = 0;
-      list.querySelectorAll<HTMLDetailsElement>("details").forEach((details) => {
-        details.open = false;
-      });
+      list
+        .querySelectorAll<HTMLDetailsElement>("details")
+        .forEach((details) => {
+          details.open = false;
+        });
     }
     requestAnimationFrame(() => syncHeight(0));
   }, [goal, syncHeight]);
@@ -109,11 +129,18 @@ export default function EquipmentModule({
       window.setTimeout(() => {
         document
           .querySelector(`#equipment-${jumpRequest.key}`)
-          ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+          ?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+            inline: "nearest",
+          });
       }, 80);
     });
 
-    const clearHighlight = window.setTimeout(() => setHighlightedKey(null), 2200);
+    const clearHighlight = window.setTimeout(
+      () => setHighlightedKey(null),
+      2200,
+    );
     return () => {
       cancelAnimationFrame(rafId);
       window.clearTimeout(clearHighlight);
@@ -123,7 +150,9 @@ export default function EquipmentModule({
   const handleScroll = () => {
     const list = listRef.current;
     if (!list) return;
-    const slides = Array.from(list.querySelectorAll<HTMLElement>("[data-carousel-slide]"));
+    const slides = Array.from(
+      list.querySelectorAll<HTMLElement>("[data-carousel-slide]"),
+    );
     if (!slides.length) return;
     const origin = slides[0].offsetLeft;
     const nearest = slides.reduce(
@@ -137,9 +166,11 @@ export default function EquipmentModule({
     if (nearest !== activeIndex) {
       slides.forEach((slide, idx) => {
         if (idx !== nearest) {
-          slide.querySelectorAll<HTMLDetailsElement>("details").forEach((details) => {
-            details.open = false;
-          });
+          slide
+            .querySelectorAll<HTMLDetailsElement>("details")
+            .forEach((details) => {
+              details.open = false;
+            });
         }
       });
       setActiveIndex(nearest);
@@ -165,7 +196,10 @@ export default function EquipmentModule({
     return notes
       .slice()
       .filter((note) => new Date(note.createdAt).getTime() >= fiveDaysAgo)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      )
       .slice(0, 5);
   }, [notes]);
 
@@ -193,7 +227,12 @@ export default function EquipmentModule({
           <div>
             <h2>训练器械</h2>
           </div>
-          <button id="aiObserveButton" className="module-action-button" type="button" onClick={onOpenAi}>
+          <button
+            id="aiObserveButton"
+            className="module-action-button"
+            type="button"
+            onClick={onOpenAi}
+          >
             AI 问答
           </button>
         </div>
@@ -243,14 +282,18 @@ export default function EquipmentModule({
                   }}
                 />
                 <div className="equipment-content">
-                  <p className="equipment-purpose">{item.useFor.slice(0, 2).join(" · ")}</p>
+                  <p className="equipment-purpose">
+                    {item.useFor.slice(0, 2).join(" · ")}
+                  </p>
                   <div className="stretch-memory-cue">
                     <span>要点</span>
                     <strong>{item.standard}</strong>
                   </div>
                   <details
                     className="stretch-slide-details"
-                    onToggle={() => requestAnimationFrame(() => syncHeight(activeIndex))}
+                    onToggle={() =>
+                      requestAnimationFrame(() => syncHeight(activeIndex))
+                    }
                   >
                     <summary>使用说明</summary>
                     <p>{item.simple}</p>
@@ -268,8 +311,17 @@ export default function EquipmentModule({
           })}
         </div>
 
-        <div id="equipmentNavigation" className="guide-carousel-controls" hidden={!order.length}>
-          <span data-carousel-position="" role="status" aria-live="polite" aria-atomic="true">
+        <div
+          id="equipmentNavigation"
+          className="guide-carousel-controls"
+          hidden={!order.length}
+        >
+          <span
+            data-carousel-position=""
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
             {order.length ? `${activeIndex + 1} / ${order.length}` : ""}
           </span>
           <button
@@ -300,7 +352,11 @@ export default function EquipmentModule({
         <p>每组做稳，组间按需休息。</p>
       </aside>
 
-      <section className="training-notes-panel training-notes-merged" aria-labelledby="trainingNotesTitle">
+      <section
+        className="training-notes-panel training-notes-merged"
+        aria-labelledby="trainingNotesTitle"
+      >
+        {overview}
         <div className="training-notes-head">
           <div>
             <p className="panel-tag">训练记录</p>
@@ -324,7 +380,12 @@ export default function EquipmentModule({
           </button>
         </div>
 
-        <form id="noteForm" className="note-form" hidden={!noteFormOpen} onSubmit={handleNoteSubmit}>
+        <form
+          id="noteForm"
+          className="note-form"
+          hidden={!noteFormOpen}
+          onSubmit={handleNoteSubmit}
+        >
           <label htmlFor="noteInput">今天的训练记录</label>
           <textarea
             ref={noteInputRef}
@@ -355,11 +416,15 @@ export default function EquipmentModule({
 
         <div id="noteList" className="note-list" aria-live="polite">
           {!recentNotes.length ? (
-            <p className="note-empty">还没有小记，记一下今天的重量、组数或感受。</p>
+            <p className="note-empty">
+              还没有小记，记一下今天的重量、组数或感受。
+            </p>
           ) : (
             recentNotes.map((note) => (
               <article key={note.id} className="note-item">
-                <span className="note-date">{formatNoteDate(note.createdAt)}</span>
+                <span className="note-date">
+                  {formatNoteDate(note.createdAt)}
+                </span>
                 <p className="note-text">{note.text}</p>
               </article>
             ))
@@ -375,6 +440,7 @@ export default function EquipmentModule({
           >
             BMI 数据
           </button>
+          {tools}
         </div>
       </section>
     </section>

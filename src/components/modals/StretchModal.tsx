@@ -1,5 +1,6 @@
 "use client";
 
+import ui from "../Records.module.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getWorkoutStretches } from "@/data/stretch-guide";
 import { getStretchSummary } from "@/lib/workout-utils";
@@ -10,6 +11,7 @@ interface StretchModalProps {
   automatic: boolean;
   workout: PlanWorkout | null;
   mediaEnabled: boolean;
+  onNutrition: () => void;
   onClose: () => void;
 }
 
@@ -18,12 +20,15 @@ export default function StretchModal({
   automatic,
   workout,
   mediaEnabled,
+  onNutrition,
   onClose,
 }: StretchModalProps) {
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
-  const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>({});
+  const [failedMediaIds, setFailedMediaIds] = useState<Record<string, boolean>>(
+    {},
+  );
 
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -42,7 +47,8 @@ export default function StretchModal({
       setSlideIndex(0);
       setFailedMediaIds({});
       requestAnimationFrame(() => {
-        if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
+        if (scrollContainerRef.current)
+          scrollContainerRef.current.scrollTop = 0;
         if (listRef.current) listRef.current.scrollLeft = 0;
         closeButtonRef.current?.focus({ preventScroll: true });
       });
@@ -62,10 +68,14 @@ export default function StretchModal({
     (index: number) => {
       const list = listRef.current;
       if (!list || !items.length) return;
-      const slides = Array.from(list.querySelectorAll<HTMLElement>("[data-stretch-slide]"));
+      const slides = Array.from(
+        list.querySelectorAll<HTMLElement>("[data-stretch-slide]"),
+      );
       if (!slides.length) return;
       const nextIndex = Math.max(0, Math.min(slides.length - 1, index));
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const reduceMotion = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      )?.matches;
       setSlideIndex(nextIndex);
       list.scrollTo({
         left: slides[nextIndex].offsetLeft - slides[0].offsetLeft,
@@ -81,7 +91,9 @@ export default function StretchModal({
     const handleResize = () => {
       const list = listRef.current;
       if (!list) return;
-      const slides = Array.from(list.querySelectorAll<HTMLElement>("[data-stretch-slide]"));
+      const slides = Array.from(
+        list.querySelectorAll<HTMLElement>("[data-stretch-slide]"),
+      );
       if (slides.length && slides[slideIndex]) {
         list.scrollTo({
           left: slides[slideIndex].offsetLeft - slides[0].offsetLeft,
@@ -97,12 +109,18 @@ export default function StretchModal({
 
   const hasSlides = items.length > 0;
   const isLast = slideIndex >= items.length - 1;
-  const modalTitle = isRecovery ? "恢复日" : automatic ? "训练完成，拉伸一下" : "练后拉伸";
+  const modalTitle = isRecovery
+    ? "恢复日"
+    : automatic
+      ? "训练完成，拉伸一下"
+      : "练后拉伸";
 
   const handleScroll = () => {
     const list = listRef.current;
     if (!list) return;
-    const slides = Array.from(list.querySelectorAll<HTMLElement>("[data-stretch-slide]"));
+    const slides = Array.from(
+      list.querySelectorAll<HTMLElement>("[data-stretch-slide]"),
+    );
     if (!slides.length) return;
     const origin = slides[0].offsetLeft;
     const nearest = slides.reduce(
@@ -116,9 +134,11 @@ export default function StretchModal({
     if (nearest !== slideIndex) {
       slides.forEach((slide, idx) => {
         if (idx !== nearest) {
-          slide.querySelectorAll<HTMLDetailsElement>("details").forEach((details) => {
-            details.open = false;
-          });
+          slide
+            .querySelectorAll<HTMLDetailsElement>("details")
+            .forEach((details) => {
+              details.open = false;
+            });
         }
       });
       setSlideIndex(nearest);
@@ -144,7 +164,11 @@ export default function StretchModal({
       className={`bmi-modal stretch-modal${closing ? " is-closing" : ""}`}
       aria-hidden={!open}
     >
-      <div id="stretchModalBackdrop" className="bmi-modal-backdrop" onClick={onClose} />
+      <div
+        id="stretchModalBackdrop"
+        className="bmi-modal-backdrop"
+        onClick={onClose}
+      />
       <section
         className="bmi-modal-panel stretch-modal-panel"
         role="dialog"
@@ -158,7 +182,11 @@ export default function StretchModal({
               <p className="panel-tag" id="stretchContext">
                 {`${workout.day} · ${workout.title}`}
               </p>
-              <p id="stretchSummary" className="stretch-summary" hidden={isRecovery}>
+              <p
+                id="stretchSummary"
+                className="stretch-summary"
+                hidden={isRecovery}
+              >
                 {isRecovery ? "" : getStretchSummary(items)}
               </p>
             </div>
@@ -178,7 +206,8 @@ export default function StretchModal({
 
         <div ref={scrollContainerRef} className="stretch-modal-scroll">
           <p id="stretchSafety" className="stretch-safety" hidden={isRecovery}>
-            先慢走或慢踩几分钟，再保持每个拉伸姿势约 30 秒，不跟着动图反复做。站姿或坐稳凳子即可，无需瑜伽垫；疼痛或麻木就停。有氧训练已含降速段，无需重复。
+            先慢走或慢踩几分钟，再保持每个拉伸姿势约 30
+            秒，不跟着动图反复做。站姿或坐稳凳子即可，无需瑜伽垫；疼痛或麻木就停。有氧训练已含降速段，无需重复。
           </p>
           <div
             id="stretchList"
@@ -192,7 +221,9 @@ export default function StretchModal({
             onKeyDown={handleKeyDown}
           >
             {isRecovery ? (
-              <p className="stretch-rest-message">休息是为了更好的下一次全神贯注</p>
+              <p className="stretch-rest-message">
+                休息是为了更好的下一次全神贯注
+              </p>
             ) : (
               items.map((item, index) => {
                 const isActive = index === slideIndex;
@@ -226,7 +257,10 @@ export default function StretchModal({
                       <figure className="stretch-media" data-stretch-figure="">
                         {!mediaFailed ? (
                           <picture>
-                            <source media="(prefers-reduced-motion: reduce)" srcSet={item.media.poster} />
+                            <source
+                              media="(prefers-reduced-motion: reduce)"
+                              srcSet={item.media.poster}
+                            />
                             <img
                               src={item.media.src}
                               alt={item.media.alt}
@@ -243,11 +277,18 @@ export default function StretchModal({
                             />
                           </picture>
                         ) : null}
-                        <div className="stretch-media-fallback" hidden={!mediaFailed}>
+                        <div
+                          className="stretch-media-fallback"
+                          hidden={!mediaFailed}
+                        >
                           示范暂时无法加载，请按文字步骤做。
                         </div>
                         <figcaption>
-                          <a href={item.media.attributionUrl} target="_blank" rel="noopener noreferrer">
+                          <a
+                            href={item.media.attributionUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
                             {item.media.attribution}
                           </a>
                           {item.media.approximate && item.media.note ? (
@@ -262,7 +303,9 @@ export default function StretchModal({
                       <strong>{item.memoryCue || item.cue}</strong>
                     </div>
 
-                    <p className="stretch-slide-note">{item.safetyNote || item.avoid}</p>
+                    <p className="stretch-slide-note">
+                      {item.safetyNote || item.avoid}
+                    </p>
 
                     <details className="stretch-slide-details">
                       <summary>动作细节</summary>
@@ -281,9 +324,29 @@ export default function StretchModal({
           </div>
         </div>
 
+        {(!hasSlides || isLast) && (
+          <button
+            type="button"
+            className={ui.link}
+            onClick={() => {
+              onClose();
+              onNutrition();
+            }}
+          >
+            练后这样吃 →
+          </button>
+        )}
         <footer className="stretch-modal-footer">
-          <div id="stretchNavigation" className="stretch-navigation" hidden={!hasSlides}>
-            <div id="stretchDots" className="stretch-dots" aria-label="选择拉伸动作">
+          <div
+            id="stretchNavigation"
+            className="stretch-navigation"
+            hidden={!hasSlides}
+          >
+            <div
+              id="stretchDots"
+              className="stretch-dots"
+              aria-label="选择拉伸动作"
+            >
               {items.map((item, index) => (
                 <button
                   key={item.id}
@@ -297,7 +360,13 @@ export default function StretchModal({
                 />
               ))}
             </div>
-            <span id="stretchPosition" className="stretch-position" role="status" aria-live="polite" aria-atomic="true">
+            <span
+              id="stretchPosition"
+              className="stretch-position"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
               {hasSlides ? `${slideIndex + 1} / ${items.length}` : ""}
             </span>
           </div>

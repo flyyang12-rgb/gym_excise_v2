@@ -1,3 +1,4 @@
+import { planExercise } from "@/data/exercise-swaps";
 import {
   fatLossPlanTemplates,
   fatLossWorkouts,
@@ -17,12 +18,12 @@ import type {
   UserProfileState,
 } from "@/types/fitness";
 
-export const APP_VERSION = "2026.12.13.1";
+export const APP_VERSION = "2.0.0";
 export const DEFAULT_TRAIN_DAYS_PER_WEEK: Frequency = 4;
 
 export const defaultState: UserProfileState = {
-  heightCm: 185,
-  weightKg: 70,
+  heightCm: null,
+  weightKg: null,
   workStartTime: "08:30",
   workEndTime: "17:30",
   goal: "muscleGain",
@@ -33,8 +34,7 @@ export function isMediaEnabled(): boolean {
   return process.env.NEXT_PUBLIC_EXERCISE_MEDIA_ENABLED !== "false";
 }
 
-export function todayKey(): string {
-  const now = new Date();
+export function todayKey(now = new Date()): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const date = String(now.getDate()).padStart(2, "0");
   return `${now.getFullYear()}-${month}-${date}`;
@@ -92,17 +92,20 @@ export function getStartWindow(workEndTime: string): string {
   return `${start}-${end}`;
 }
 
-export function getPlanByFrequency(frequency: Frequency, goal: GoalKey): PlanWorkout[] {
+export function getPlanByFrequency(
+  frequency: Frequency,
+  goal: GoalKey,
+  overrides: Record<string, string> = {},
+): PlanWorkout[] {
   const sourceTemplates = goal === "fatLoss" ? fatLossPlanTemplates : planTemplates;
   return sourceTemplates[frequency].map((item, index) => {
     const source = goal === "fatLoss" ? fatLossWorkouts[item.key] : workoutLibrary[item.key];
     return {
       ...source,
       tags: [...source.tags],
-      exercises: source.exercises.map((exercise) => ({
-        ...exercise,
-        timerSegments: exercise.timerSegments ? exercise.timerSegments.map((seg) => ({ ...seg })) : undefined,
-      })),
+      exercises: source.exercises.map((exercise) =>
+        planExercise(exercise, item.key, goal === "fatLoss", overrides),
+      ),
       goal,
       id: `${item.day}-${item.key}-${index}`,
       day: item.day,
@@ -114,32 +117,64 @@ export function getPlanByFrequency(frequency: Frequency, goal: GoalKey): PlanWor
 
 export function getWeekdayIndex(dayLabel: string): number {
   const weekdayMap: Record<string, number> = {
-    "周日": 0,
-    "周一": 1,
-    "周二": 2,
-    "周三": 3,
-    "周四": 4,
-    "周五": 5,
-    "周六": 6,
+    周日: 0,
+    周一: 1,
+    周二: 2,
+    周三: 3,
+    周四: 4,
+    周五: 5,
+    周六: 6,
   };
   return weekdayMap[dayLabel] ?? 0;
 }
 
-export function getNearestPlanId(plan: PlanWorkout[]): string {
-  if (!plan.length) return "";
-  const today = new Date().getDay();
-  let nearestItem = plan[0];
-  let nearestGap = 7;
-
-  plan.forEach((item) => {
-    const gap = (getWeekdayIndex(item.day) - today + 7) % 7;
-    if (gap < nearestGap) {
-      nearestGap = gap;
-      nearestItem = item;
-    }
+export function weekDates(now = new Date()) {
+  const date = new Date(now);
+  date.setHours(12, 0, 0, 0);
+  date.setDate(date.getDate() - ((date.getDay() || 7) - 1));
+  return Array.from({ length: now.getDay() || 7 }, (_, i) => {
+    if (i) date.setDate(date.getDate() + 1);
+    return todayKey(date);
   });
+}
 
-  return nearestItem?.id || "";
+export function weekProgress(store: ProgressStore, now = new Date()): ProgressStore {
+  const merged: ProgressStore[string] = {};
+  for (const date of weekDates(now)) {
+    for (const [id, checks] of Object.entries(store[date] ?? {})) {
+      merged[id] = { ...merged[id], ...checks };
+    }
+  }
+  return { [todayKey(now)]: merged };
+}
+
+export function getNearestPlanId(plan: PlanWorkout[], store: ProgressStore = {}, now = new Date()): string {
+  const weekly = weekProgress(store, now);
+  return (
+    (
+      plan.find((w) => w.type === "train" && !isWorkoutComplete(weekly, w, todayKey(now))) ??
+      plan.find((w) => w.type === "recovery") ??
+      plan[0]
+    )?.id ?? ""
+  );
+}
+
+export function weeklyCount(plan: PlanWorkout[], weekly: ProgressStore) {
+  return plan.filter((w) => w.type === "train" && isWorkoutComplete(weekly, w)).length;
+}
+
+// 周概览保留中途切换目标或频率之前的打卡，重复的计划 ID 只算一次。
+const allPlans = new Map<string, PlanWorkout>();
+for (const goal of ["muscleGain", "fatLoss"] as const) {
+  for (const frequency of [3, 4, 5] as const) {
+    for (const item of getPlanByFrequency(frequency, goal)) allPlans.set(item.id, item);
+  }
+}
+export function completedThisWeek(weekly: ProgressStore, day = todayKey()) {
+  return Object.keys(weekly[day] ?? {}).filter((id) => {
+    const item = allPlans.get(id);
+    return item?.type === "train" && isWorkoutComplete(weekly, item, day);
+  }).length;
 }
 
 export function getPlanDate(item: Pick<PlanWorkout, "day">): Date {
@@ -199,15 +234,20 @@ export function getExerciseProgressMap(
 export function countCompletedExercises(
   progressStore: ProgressStore,
   workout: PlanWorkout,
+  dayKey = todayKey(),
 ): { completed: number; total: number } {
-  const progress = getExerciseProgressMap(progressStore, workout);
+  const progress = getExerciseProgressMap(progressStore, workout, dayKey);
   const total = workout.exercises.length;
-  const completed = workout.exercises.filter((exercise) => progress[exercise.name]).length;
+  const completed = workout.exercises.filter((exercise) => progress[exercise.originalName]).length;
   return { completed, total };
 }
 
-export function isWorkoutComplete(progressStore: ProgressStore, workout: PlanWorkout): boolean {
-  const { completed, total } = countCompletedExercises(progressStore, workout);
+export function isWorkoutComplete(
+  progressStore: ProgressStore,
+  workout: PlanWorkout,
+  dayKey = todayKey(),
+): boolean {
+  const { completed, total } = countCompletedExercises(progressStore, workout, dayKey);
   return total > 0 && completed === total;
 }
 
@@ -246,14 +286,12 @@ export function getStretchSummary(items: StretchItem[]): string {
   const seconds = getHoldSeconds(items);
   const minutes = Math.floor(seconds / 60);
   const duration = minutes ? `${minutes} 分${seconds % 60 ? ` ${seconds % 60} 秒` : "钟"}` : `${seconds} 秒`;
-  return items.length
-    ? `${items.length} 项 · 保持约 ${duration}`
-    : "暂未匹配到拉伸，请按今天练到的部位选择。";
+  return items.length ? `${items.length} 项 · 保持约 ${duration}` : "暂未匹配到拉伸，请按今天练到的部位选择。";
 }
 
 export function getAiContextText(state: UserProfileState, workout?: PlanWorkout | null): string {
   const bmiInfo = getBmiInfo(state.heightCm, state.weightKg);
   const goalLabel = goalConfig[state.goal]?.label || "训练";
   const workoutText = workout ? `今天是「${workout.title}」` : "今天还没选训练日";
-  return `${goalLabel} · BMI ${bmiInfo.bmi}（${bmiInfo.label}） · ${workoutText}`;
+  return `${goalLabel}${state.heightCm && state.weightKg ? ` · BMI ${bmiInfo.bmi}（${bmiInfo.label}）` : ""} · ${workoutText}`;
 }

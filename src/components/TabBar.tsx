@@ -76,6 +76,27 @@ export default function TabBar({ activeModule, onSelectModule }: TabBarProps) {
         </span>
         拉伸
       </button>
+      <button
+        type="button"
+        className={activeModule === "nutrition" ? "is-active" : undefined}
+        data-module-target="nutrition"
+        aria-current={activeModule === "nutrition" ? "page" : undefined}
+        onClick={() => onSelectModule("nutrition")}
+      >
+        <span aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M3 11h18a9 9 0 0 1-18 0ZM8 21h8M8 8c-2-2 2-3 0-5m5 5c-2-2 2-3 0-5m4 8 4-8" />
+          </svg>
+        </span>
+        饮食
+      </button>
     </nav>
   );
 }

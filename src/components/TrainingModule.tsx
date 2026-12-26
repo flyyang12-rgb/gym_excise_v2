@@ -1,5 +1,8 @@
 "use client";
 
+import ExerciseRecord, { type RecordProps } from "./ExerciseRecord";
+import ui from "./Records.module.css";
+import { weeklyCount } from "@/lib/workout-utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   adjustRestDuration,
@@ -43,6 +46,9 @@ interface CardioTimerState {
 }
 
 interface TrainingModuleProps {
+  record: RecordProps;
+  weeklyCompletedCount: number;
+  onNutrition: () => void;
   active: boolean;
   mounted: boolean;
   profile: UserProfileState;
@@ -78,7 +84,22 @@ const GUIDE_TABS: Array<[GuideTabKey, string]> = [
   ["alternative", "轻松版"],
 ];
 
+const BODYWEIGHT_EXERCISES = new Set([
+  "器械支撑举膝",
+  "标准俯卧撑",
+  "跪姿俯卧撑",
+  "仰卧卷腹",
+  "平板支撑",
+  "死虫",
+  "俄罗斯转体",
+  "臀桥",
+  "全身拉伸",
+]);
+
 export default function TrainingModule({
+  record,
+  weeklyCompletedCount,
+  onNutrition,
   active,
   mounted,
   profile,
@@ -145,7 +166,11 @@ export default function TrainingModule({
     setCardioState(null);
     setActiveGuideTab("steps");
     setMediaFailedKey("");
-  }, [activeExerciseIndex]);
+    setRestState(null);
+  }, [
+    activeExerciseIndex,
+    activeWorkout?.exercises[activeExerciseIndex]?.exerciseId,
+  ]);
 
   // 首页小人动画：离屏、切后台或开启减少动态效果时暂停
   useEffect(() => {
@@ -155,7 +180,9 @@ export default function TrainingModule({
     let inView = true;
 
     const sync = () => {
-      setMascotPaused(Boolean(motionQuery?.matches) || !inView || document.hidden);
+      setMascotPaused(
+        Boolean(motionQuery?.matches) || !inView || document.hidden,
+      );
     };
 
     let observer: IntersectionObserver | null = null;
@@ -178,28 +205,36 @@ export default function TrainingModule({
     };
   }, []);
 
-  // 组间休息倒计时
+  // 倒计时跟随绝对截止时间，切换模块不重启。
+  const restEnd = restState?.endAt;
+  const nextIndex = restState?.nextIndex;
   useEffect(() => {
-    if (!restState) return;
+    if (restEnd === undefined || nextIndex === undefined) return;
     const interval = window.setInterval(() => {
-      setRestState((prev) => {
-        if (!prev) return null;
-        const remaining = getRemainingRestSeconds(prev.endAt);
-        if (remaining <= 0) {
-          onSelectExercise(prev.nextIndex, "forward");
-          return null;
-        }
-        return remaining === prev.remaining ? prev : { ...prev, remaining };
-      });
+      const remaining = getRemainingRestSeconds(restEnd);
+      if (remaining <= 0) {
+        window.clearInterval(interval);
+        setRestState(null);
+        onSelectExercise(nextIndex, "forward");
+      } else {
+        setRestState((prev) =>
+          !prev || remaining === prev.remaining ? prev : { ...prev, remaining },
+        );
+      }
     }, 250);
     return () => window.clearInterval(interval);
-  }, [restState !== null, onSelectExercise]);
+  }, [restEnd, nextIndex, onSelectExercise]);
 
   const currentExercise = activeWorkout?.exercises[activeExerciseIndex] || null;
 
   // 有氧三段倒计时
   useEffect(() => {
-    if (!cardioState || cardioState.endAt === null || !currentExercise?.timerSegments) return;
+    if (
+      !cardioState ||
+      cardioState.endAt === null ||
+      !currentExercise?.timerSegments
+    )
+      return;
     const interval = window.setInterval(() => {
       setCardioState((prev) => {
         if (!prev || prev.endAt === null) return prev;
@@ -219,7 +254,8 @@ export default function TrainingModule({
         if (remaining <= 0) {
           return { remaining: 0, endAt: null, stageIndex: stage.index };
         }
-        if (remaining === prev.remaining && stage.index === prev.stageIndex) return prev;
+        if (remaining === prev.remaining && stage.index === prev.stageIndex)
+          return prev;
         return { ...prev, remaining, stageIndex: stage.index };
       });
     }, 250);
@@ -227,25 +263,32 @@ export default function TrainingModule({
   }, [cardioState?.endAt, currentExercise, getAudio]);
 
   // 选中训练日卡片居中滚动
-  const scrollPlanCardIntoView = useCallback((index: number, behavior: ScrollBehavior = "smooth") => {
-    const rail = weeklyPlanRef.current;
-    if (!rail) return;
-    const cards = rail.querySelectorAll<HTMLElement>("[data-day-id]");
-    const card = cards[index];
-    if (!card) return;
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    rail.scrollTo({
-      left: card.offsetLeft - (rail.clientWidth - card.offsetWidth) / 2,
-      behavior: reduceMotion ? "auto" : behavior,
-    });
-  }, []);
+  const scrollPlanCardIntoView = useCallback(
+    (index: number, behavior: ScrollBehavior = "smooth") => {
+      const rail = weeklyPlanRef.current;
+      if (!rail) return;
+      const cards = rail.querySelectorAll<HTMLElement>("[data-day-id]");
+      const card = cards[index];
+      if (!card) return;
+      const reduceMotion = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      )?.matches;
+      rail.scrollTo({
+        left: card.offsetLeft - (rail.clientWidth - card.offsetWidth) / 2,
+        behavior: reduceMotion ? "auto" : behavior,
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     const activeIndex = Math.max(
       0,
       plan.findIndex((item) => item.id === activeDayId),
     );
-    const rafId = requestAnimationFrame(() => scrollPlanCardIntoView(activeIndex, "auto"));
+    const rafId = requestAnimationFrame(() =>
+      scrollPlanCardIntoView(activeIndex, "auto"),
+    );
     return () => cancelAnimationFrame(rafId);
   }, [plan, activeDayId, active, scrollPlanCardIntoView]);
 
@@ -253,7 +296,9 @@ export default function TrainingModule({
     requestAnimationFrame(() => {
       const stage = exerciseStageRef.current;
       if (!stage || window.innerWidth > 480) return;
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+      const reduceMotion = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      )?.matches;
       stage.scrollIntoView({
         behavior: reduceMotion ? "auto" : "smooth",
         block: "start",
@@ -264,7 +309,9 @@ export default function TrainingModule({
   const getNearestPlanCardIndex = () => {
     const rail = weeklyPlanRef.current;
     if (!rail) return -1;
-    const cards = Array.from(rail.querySelectorAll<HTMLElement>("[data-day-id]"));
+    const cards = Array.from(
+      rail.querySelectorAll<HTMLElement>("[data-day-id]"),
+    );
     if (!cards.length) return -1;
     const railRect = rail.getBoundingClientRect();
     const railCenter = railRect.left + railRect.width / 2;
@@ -278,7 +325,19 @@ export default function TrainingModule({
     ).index;
   };
 
+  useEffect(
+    () => () => {
+      if (scrollTimerRef.current !== null)
+        window.clearTimeout(scrollTimerRef.current);
+      if (scrollFrameRef.current !== null)
+        cancelAnimationFrame(scrollFrameRef.current);
+      scrollFrameRef.current = null;
+    },
+    [active, activeDayId, plan],
+  );
+
   const handleWeeklyPlanScroll = () => {
+    if (!active || !weeklyPlanRef.current?.clientWidth) return;
     if (scrollFrameRef.current === null) {
       scrollFrameRef.current = window.requestAnimationFrame(() => {
         scrollFrameRef.current = null;
@@ -286,7 +345,8 @@ export default function TrainingModule({
         if (nearest >= 0) setPreviewPlanIndex(nearest);
       });
     }
-    if (scrollTimerRef.current !== null) window.clearTimeout(scrollTimerRef.current);
+    if (scrollTimerRef.current !== null)
+      window.clearTimeout(scrollTimerRef.current);
     scrollTimerRef.current = window.setTimeout(() => {
       const nearestIndex = getNearestPlanCardIndex();
       const nearestItem = plan[nearestIndex];
@@ -305,13 +365,18 @@ export default function TrainingModule({
       plan.findIndex((item) => item.id === activeDayId),
     );
     const offset = event.key === "ArrowLeft" ? -1 : 1;
-    const nextIndex = Math.min(plan.length - 1, Math.max(0, currentIndex + offset));
+    const nextIndex = Math.min(
+      plan.length - 1,
+      Math.max(0, currentIndex + offset),
+    );
     if (nextIndex === currentIndex) return;
     onSelectDay(plan[nextIndex].id);
     scrollPlanCardIntoView(nextIndex, "smooth");
     requestAnimationFrame(() => {
       weeklyPlanRef.current
-        ?.querySelector<HTMLButtonElement>(`[data-day-id="${plan[nextIndex].id}"]`)
+        ?.querySelector<HTMLButtonElement>(
+          `[data-day-id="${plan[nextIndex].id}"]`,
+        )
         ?.focus({ preventScroll: true });
     });
   };
@@ -334,21 +399,28 @@ export default function TrainingModule({
         });
         return;
       }
-      setCardioState({ ...cardioState, remaining: currentRemaining, endAt: null });
+      setCardioState({
+        ...cardioState,
+        remaining: currentRemaining,
+        endAt: null,
+      });
     } else {
       const restartRemaining = currentRemaining || totalSeconds;
       setCardioState({
         remaining: restartRemaining,
         endAt: Date.now() + restartRemaining * 1000,
-        stageIndex: getExerciseTimerStageInfo(currentExercise, restartRemaining).index,
+        stageIndex: getExerciseTimerStageInfo(currentExercise, restartRemaining)
+          .index,
       });
       if (soundEnabled) {
-        void getAudio().prepare().then((res) => {
-          if (!res.ok) {
-            setSoundEnabled(false);
-            setSoundMessage(res.errorMessage);
-          }
-        });
+        void getAudio()
+          .prepare()
+          .then((res) => {
+            if (!res.ok) {
+              setSoundEnabled(false);
+              setSoundMessage(res.errorMessage);
+            }
+          });
       }
     }
   };
@@ -400,13 +472,22 @@ export default function TrainingModule({
   const workoutProgress = activeWorkout
     ? countCompletedExercises(progressStore, activeWorkout)
     : { completed: 0, total: 0 };
-  const workoutComplete = activeWorkout ? isWorkoutComplete(progressStore, activeWorkout) : false;
-  const checkedMap = activeWorkout ? getExerciseProgressMap(progressStore, activeWorkout) : {};
+  const workoutComplete = activeWorkout
+    ? isWorkoutComplete(progressStore, activeWorkout)
+    : false;
+  const checkedMap = activeWorkout
+    ? getExerciseProgressMap(progressStore, activeWorkout)
+    : {};
   const totalExercises = activeWorkout?.exercises.length || 0;
-  const safeExerciseIndex = Math.min(Math.max(activeExerciseIndex, 0), Math.max(totalExercises - 1, 0));
+  const safeExerciseIndex = Math.min(
+    Math.max(activeExerciseIndex, 0),
+    Math.max(totalExercises - 1, 0),
+  );
   const exercise = activeWorkout?.exercises[safeExerciseIndex] || null;
   const guide = exercise ? getExerciseGuide(exercise, { mediaEnabled }) : null;
-  const exerciseComplete = exercise ? Boolean(checkedMap[exercise.name]) : false;
+  const exerciseComplete = exercise
+    ? Boolean(checkedMap[exercise.originalName])
+    : false;
 
   const equipmentNames = exercise
     ? [exercise.equipment, exercise.extraEquipment]
@@ -414,9 +495,13 @@ export default function TrainingModule({
         .map((key) => equipmentLibrary[key]?.name)
         .filter(Boolean)
     : [];
-  const equipmentLabel = equipmentNames.length ? equipmentNames.join(" / ") : "徒手";
+  const equipmentLabel = equipmentNames.length
+    ? equipmentNames.join(" / ")
+    : "徒手";
   const nextExercise = activeWorkout?.exercises[safeExerciseIndex + 1] || null;
-  const stepPercent = totalExercises ? Math.round(((safeExerciseIndex + 1) / totalExercises) * 100) : 0;
+  const stepPercent = totalExercises
+    ? Math.round(((safeExerciseIndex + 1) / totalExercises) * 100)
+    : 0;
   const completionPercent = workoutProgress.total
     ? Math.round((workoutProgress.completed / workoutProgress.total) * 100)
     : 0;
@@ -456,14 +541,25 @@ export default function TrainingModule({
             </p>
             <h1>健身小助手</h1>
             <p className="hero-motto">
-              <span>按顺序练动作，</span>
-              <span>做完一项勾选一项。</span>
+              <span>本周已练 {weeklyCompletedCount} 次 · </span>
+              <span>
+                {activeWorkout?.type === "train"
+                  ? workoutComplete
+                    ? "练了就算数"
+                    : "接着练"
+                  : "轻松恢复"}
+              </span>
+              {exercise && <span> · {exercise.name}</span>}
             </p>
             <div className="hero-current" aria-label="选中的训练计划">
               <strong id="heroWorkoutTitle">
-                {activeWorkout ? `${activeWorkout.day} · ${activeWorkout.title}` : "正在载入计划"}
+                {activeWorkout
+                  ? `${activeWorkout.day} · ${activeWorkout.title}`
+                  : "正在载入计划"}
               </strong>
-              <span id="heroWorkoutDuration">{activeWorkout?.duration || ""}</span>
+              <span id="heroWorkoutDuration">
+                {activeWorkout?.duration || ""}
+              </span>
             </div>
           </div>
           <div
@@ -479,7 +575,9 @@ export default function TrainingModule({
             type="button"
             data-scroll-target=".workout-panel"
             onClick={() => {
-              const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+              const reduceMotion = window.matchMedia?.(
+                "(prefers-reduced-motion: reduce)",
+              )?.matches;
               workoutPanelRef.current?.scrollIntoView({
                 behavior: reduceMotion ? "auto" : "smooth",
                 block: "start",
@@ -492,7 +590,10 @@ export default function TrainingModule({
 
         <aside className="hero-side" aria-label="当前训练概览">
           <div className="hero-overview">
-            <aside className="profile-calendar profile-calendar-hero" aria-label="训练周历">
+            <aside
+              className="profile-calendar profile-calendar-hero"
+              aria-label="训练周历"
+            >
               <div className="profile-calendar-head">
                 <div>
                   <h3>目标与周历</h3>
@@ -502,11 +603,18 @@ export default function TrainingModule({
                   <strong id="calendarFrequency">{`${profile.trainDaysPerWeek}练`}</strong>
                 </span>
               </div>
-              <div className="goal-tabs" id="goalTabs" role="group" aria-label="训练目标">
+              <div
+                className="goal-tabs"
+                id="goalTabs"
+                role="group"
+                aria-label="训练目标"
+              >
                 <button
                   type="button"
                   data-goal="muscleGain"
-                  className={profile.goal === "muscleGain" ? "is-active" : undefined}
+                  className={
+                    profile.goal === "muscleGain" ? "is-active" : undefined
+                  }
                   aria-pressed={profile.goal === "muscleGain"}
                   onClick={() => onChangeGoal("muscleGain")}
                 >
@@ -515,7 +623,9 @@ export default function TrainingModule({
                 <button
                   type="button"
                   data-goal="fatLoss"
-                  className={profile.goal === "fatLoss" ? "is-active" : undefined}
+                  className={
+                    profile.goal === "fatLoss" ? "is-active" : undefined
+                  }
                   aria-pressed={profile.goal === "fatLoss"}
                   onClick={() => onChangeGoal("fatLoss")}
                 >
@@ -545,7 +655,9 @@ export default function TrainingModule({
                         scrollPlanCardIntoView(index, "smooth");
                       }}
                     >
-                      <span className="calendar-day-label">{item.day.replace("周", "")}</span>
+                      <span className="calendar-day-label">
+                        {item.day.replace("周", "")}
+                      </span>
                       <span className="calendar-day-dot">{index + 1}</span>
                     </button>
                   );
@@ -571,7 +683,9 @@ export default function TrainingModule({
                   step={1}
                   value={profile.heightCm ?? ""}
                   onChange={(e) =>
-                    onUpdateProfileField({ heightCm: e.target.value ? Number(e.target.value) : null })
+                    onUpdateProfileField({
+                      heightCm: e.target.value ? Number(e.target.value) : null,
+                    })
                   }
                 />
               </label>
@@ -585,7 +699,9 @@ export default function TrainingModule({
                   step={0.1}
                   value={profile.weightKg ?? ""}
                   onChange={(e) =>
-                    onUpdateProfileField({ weightKg: e.target.value ? Number(e.target.value) : null })
+                    onUpdateProfileField({
+                      weightKg: e.target.value ? Number(e.target.value) : null,
+                    })
                   }
                 />
               </label>
@@ -606,7 +722,9 @@ export default function TrainingModule({
                   id="workStartTime"
                   type="time"
                   value={profile.workStartTime}
-                  onChange={(e) => onUpdateProfileField({ workStartTime: e.target.value })}
+                  onChange={(e) =>
+                    onUpdateProfileField({ workStartTime: e.target.value })
+                  }
                 />
               </label>
               <label>
@@ -615,7 +733,9 @@ export default function TrainingModule({
                   id="workEndTime"
                   type="time"
                   value={profile.workEndTime}
-                  onChange={(e) => onUpdateProfileField({ workEndTime: e.target.value })}
+                  onChange={(e) =>
+                    onUpdateProfileField({ workEndTime: e.target.value })
+                  }
                 />
               </label>
             </div>
@@ -631,7 +751,12 @@ export default function TrainingModule({
               <h2>选择训练日</h2>
               <p className="section-description">左右滑动，或点击周历切换</p>
             </div>
-            <div className="frequency-tabs" id="frequencyTabs" role="group" aria-label="每周训练次数">
+            <div
+              className="frequency-tabs"
+              id="frequencyTabs"
+              role="group"
+              aria-label="每周训练次数"
+            >
               {([3, 4, 5] as Frequency[]).map((freq) => {
                 const selected = profile.trainDaysPerWeek === freq;
                 return (
@@ -700,7 +825,9 @@ export default function TrainingModule({
                         <p>{`${item.focus} · ${item.duration}`}</p>
                       </div>
                       <span className={`pill${complete ? " done" : ""}`}>
-                        {complete ? "已练完" : `${count.completed}/${count.total}`}
+                        {complete
+                          ? "已练完"
+                          : `${count.completed}/${count.total}`}
                       </span>
                     </div>
                     <div className="pill-row">
@@ -717,16 +844,22 @@ export default function TrainingModule({
           </div>
         </section>
 
-        <section ref={workoutPanelRef} className="workout-panel" aria-label="今晚训练">
+        <section
+          ref={workoutPanelRef}
+          className="workout-panel"
+          aria-label="今晚训练"
+        >
           <div className="section-head section-head-split">
             <div>
               <p className="panel-tag">今晚训练</p>
               <h2 id="tonightTitle">
-                {activeWorkout ? `${activeWorkout.day} · ${activeWorkout.title}` : "先点上面的训练日"}
+                {activeWorkout
+                  ? `${activeWorkout.day} · ${activeWorkout.title}`
+                  : "先点上面的训练日"}
               </h2>
             </div>
             <div className="checkin-box">
-              <span id="todayProgress">{`今日完成 ${workoutProgress.completed}/${workoutProgress.total}`}</span>
+              <span id="todayProgress">{`本次完成 ${workoutProgress.completed}/${workoutProgress.total}`}</span>
               <button
                 id="checkinButton"
                 className="primary-button"
@@ -739,7 +872,7 @@ export default function TrainingModule({
                   onCompleteWorkout(activeWorkout);
                 }}
               >
-                {workoutComplete ? "今天已打卡" : "今日完成打卡"}
+                {workoutComplete ? "本次已打卡" : "今日完成打卡"}
               </button>
             </div>
           </div>
@@ -758,7 +891,11 @@ export default function TrainingModule({
             {!activeWorkout || !exercise || !guide ? (
               <p className="empty-text">先选择一个训练日。</p>
             ) : restState ? (
-              <section className="rest-player" aria-live="polite" aria-label="组间休息">
+              <section
+                className="rest-player"
+                aria-live="polite"
+                aria-label="组间休息"
+              >
                 <div className="rest-copy">
                   <span className="stepper-kicker">动作完成 · 休息一下</span>
                   <h3>{`下一项：${activeWorkout.exercises[restState.nextIndex]?.name || ""}`}</h3>
@@ -779,7 +916,11 @@ export default function TrainingModule({
                   </div>
                 </div>
                 <div className="rest-controls">
-                  <button type="button" data-rest-adjust="-15" onClick={() => handleAdjustRest(-15)}>
+                  <button
+                    type="button"
+                    data-rest-adjust="-15"
+                    onClick={() => handleAdjustRest(-15)}
+                  >
                     -15 秒
                   </button>
                   <button
@@ -790,13 +931,21 @@ export default function TrainingModule({
                   >
                     跳过休息
                   </button>
-                  <button type="button" data-rest-adjust="15" onClick={() => handleAdjustRest(15)}>
+                  <button
+                    type="button"
+                    data-rest-adjust="15"
+                    onClick={() => handleAdjustRest(15)}
+                  >
                     +15 秒
                   </button>
                 </div>
               </section>
             ) : (
-              <div className={`exercise-stepper is-${stepMotion}`} aria-label="动作分步训练" aria-live="polite">
+              <div
+                className={`exercise-stepper is-${stepMotion}`}
+                aria-label="动作分步训练"
+                aria-live="polite"
+              >
                 <div className="stepper-head">
                   <div>
                     <span className="stepper-kicker">{`动作 ${safeExerciseIndex + 1}/${totalExercises}`}</span>
@@ -820,11 +969,15 @@ export default function TrainingModule({
                 <div
                   className="stepper-dots"
                   aria-label="选择动作"
-                  style={{ "--exercise-count": totalExercises } as React.CSSProperties}
+                  style={
+                    {
+                      "--exercise-count": totalExercises,
+                    } as React.CSSProperties
+                  }
                 >
                   {activeWorkout.exercises.map((item, index) => {
                     const dotActive = index === safeExerciseIndex;
-                    const dotComplete = Boolean(checkedMap[item.name]);
+                    const dotComplete = Boolean(checkedMap[item.originalName]);
                     return (
                       <button
                         key={`${item.name}-${index}`}
@@ -834,7 +987,10 @@ export default function TrainingModule({
                         aria-label={`查看动作 ${index + 1}：${item.name}`}
                         aria-current={dotActive ? "step" : undefined}
                         onClick={() => {
-                          onSelectExercise(index, index >= safeExerciseIndex ? "forward" : "back");
+                          onSelectExercise(
+                            index,
+                            index >= safeExerciseIndex ? "forward" : "back",
+                          );
                           scrollActiveExerciseIntoView();
                         }}
                       >
@@ -844,17 +1000,25 @@ export default function TrainingModule({
                   })}
                 </div>
 
-                <article className={`exercise-card exercise-card-focus${exerciseComplete ? " is-complete" : ""}`}>
+                <article
+                  className={`exercise-card exercise-card-focus${exerciseComplete ? " is-complete" : ""}`}
+                >
                   <div ref={exerciseStageRef} className="exercise-stage">
                     <div className="exercise-stage-number">
-                      <span>{String(safeExerciseIndex + 1).padStart(2, "0")}</span>
+                      <span>
+                        {String(safeExerciseIndex + 1).padStart(2, "0")}
+                      </span>
                     </div>
                     <div className="exercise-stage-main">
                       <div className="exercise-head">
                         <div className="exercise-title">
-                          <span>{exerciseComplete ? "已完成" : "当前动作"}</span>
+                          <span>
+                            {exerciseComplete ? "已完成" : "当前动作"}
+                          </span>
                           <strong>{exercise.name}</strong>
-                          <small className="exercise-prescription">{exercise.sets}</small>
+                          <small className="exercise-prescription">
+                            {exercise.sets}
+                          </small>
                         </div>
                         <div className="exercise-head-actions">
                           {guide.hasSpecificGuide ? (
@@ -878,7 +1042,7 @@ export default function TrainingModule({
                                 setCardioState(null);
                                 const outcome = onToggleExerciseComplete(
                                   activeWorkout,
-                                  exercise.name,
+                                  exercise.originalName,
                                   checked,
                                   safeExerciseIndex,
                                 );
@@ -891,7 +1055,10 @@ export default function TrainingModule({
                                     nextIndex: outcome.startRestNextIndex,
                                   });
                                 } else if (outcome.advanceToIndex !== null) {
-                                  onSelectExercise(outcome.advanceToIndex, "forward");
+                                  onSelectExercise(
+                                    outcome.advanceToIndex,
+                                    "forward",
+                                  );
                                 }
                               }}
                             />
@@ -917,27 +1084,42 @@ export default function TrainingModule({
                             height={180}
                             loading="lazy"
                             data-exercise-media=""
-                            onError={() => setMediaFailedKey(guide.media?.src || "error")}
+                            onError={() =>
+                              setMediaFailedKey(guide.media?.src || "error")
+                            }
                           />
                           {guide.media.attributionUrl ? (
-                            <a href={guide.media.attributionUrl} target="_blank" rel="noopener noreferrer">
+                            <a
+                              href={guide.media.attributionUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
                               {guide.media.attribution}
                             </a>
                           ) : (
-                            <span className="exercise-media-credit">{guide.media.attribution}</span>
+                            <span className="exercise-media-credit">
+                              {guide.media.attribution}
+                            </span>
                           )}
                           {guide.media.approximate ? (
-                            <span className="exercise-media-kind">相似动作示范</span>
+                            <span className="exercise-media-kind">
+                              相似动作示范
+                            </span>
                           ) : null}
                         </>
                       ) : mediaFailedKey ? (
                         <div className="exercise-demo-placeholder">
-                          <strong>示范加载失败</strong>
+                          <strong>示范暂不可用</strong>
                           <small>请继续按文字步骤完成动作</small>
                         </div>
                       ) : (
-                        <div className="exercise-demo-placeholder" aria-label="当前为文字指导模式">
-                          <span>{String(safeExerciseIndex + 1).padStart(2, "0")}</span>
+                        <div
+                          className="exercise-demo-placeholder"
+                          aria-label="当前为文字指导模式"
+                        >
+                          <span>
+                            {String(safeExerciseIndex + 1).padStart(2, "0")}
+                          </span>
                           <strong>{guide.name}</strong>
                           <small>跟随文字提示练习</small>
                         </div>
@@ -950,7 +1132,9 @@ export default function TrainingModule({
                               type="button"
                               className="tutorial-link tutorial-jump"
                               data-equipment-target={exercise.equipment}
-                              onClick={() => onJumpToEquipment(exercise.equipment!)}
+                              onClick={() =>
+                                onJumpToEquipment(exercise.equipment!)
+                              }
                             >
                               {`看${equipmentLibrary[exercise.equipment].name}`}
                             </button>
@@ -985,7 +1169,11 @@ export default function TrainingModule({
                         <strong>{guide.memoryCue}</strong>
                       </div>
 
-                      <div className="guide-tabs" role="tablist" aria-label="动作指导分类">
+                      <div
+                        className="guide-tabs"
+                        role="tablist"
+                        aria-label="动作指导分类"
+                      >
                         {GUIDE_TABS.map(([key, label], tabIndex) => {
                           const selected = activeGuideTab === key;
                           return (
@@ -1002,12 +1190,23 @@ export default function TrainingModule({
                               data-guide-tab={key}
                               onClick={() => setActiveGuideTab(key)}
                               onKeyDown={(event) => {
-                                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                                if (
+                                  event.key !== "ArrowLeft" &&
+                                  event.key !== "ArrowRight"
+                                )
+                                  return;
                                 event.preventDefault();
-                                const offset = event.key === "ArrowRight" ? 1 : -1;
-                                const nextKey = GUIDE_TABS[(tabIndex + offset + GUIDE_TABS.length) % GUIDE_TABS.length][0];
+                                const offset =
+                                  event.key === "ArrowRight" ? 1 : -1;
+                                const nextKey =
+                                  GUIDE_TABS[
+                                    (tabIndex + offset + GUIDE_TABS.length) %
+                                      GUIDE_TABS.length
+                                  ][0];
                                 setActiveGuideTab(nextKey);
-                                requestAnimationFrame(() => guideTabRefs.current[nextKey]?.focus());
+                                requestAnimationFrame(() =>
+                                  guideTabRefs.current[nextKey]?.focus(),
+                                );
                               }}
                             >
                               {label}
@@ -1016,7 +1215,11 @@ export default function TrainingModule({
                         })}
                       </div>
 
-                      <div className="guide-tab-content" role="tabpanel" tabIndex={0}>
+                      <div
+                        className="guide-tab-content"
+                        role="tabpanel"
+                        tabIndex={0}
+                      >
                         {activeGuideTab === "steps" ? (
                           <ol>
                             {guide.steps.map((step, index) => (
@@ -1047,6 +1250,19 @@ export default function TrainingModule({
                     </div>
                   </div>
 
+                  <ExerciseRecord
+                    key={record.date + exercise.slotId + exercise.exerciseId}
+                    {...record}
+                    exercise={exercise}
+                    light={profile.goal === "fatLoss"}
+                    strength={
+                      profile.goal === "muscleGain" &&
+                      activeWorkout.type === "train" &&
+                      exercise.phase === "strength" &&
+                      !BODYWEIGHT_EXERCISES.has(exercise.name)
+                    }
+                  />
+
                   {exercise.timerSegments && cardioStage ? (
                     <div
                       className="exercise-timer"
@@ -1058,7 +1274,9 @@ export default function TrainingModule({
                       <div className="exercise-timer-summary">
                         <div className="exercise-timer-phase">
                           <div className="exercise-timer-heading">
-                            <strong data-exercise-timer-phase="">{cardioStage.title}</strong>
+                            <strong data-exercise-timer-phase="">
+                              {cardioStage.title}
+                            </strong>
                             <span data-exercise-timer-state="">
                               {cardioRemaining === 0
                                 ? "已结束"
@@ -1077,11 +1295,16 @@ export default function TrainingModule({
                         </div>
                         <div className="exercise-timer-time">
                           <span>总剩余</span>
-                          <strong data-exercise-seconds="">{formatExerciseTime(cardioRemaining)}</strong>
+                          <strong data-exercise-seconds="">
+                            {formatExerciseTime(cardioRemaining)}
+                          </strong>
                         </div>
                       </div>
 
-                      <ol className="exercise-timer-stages" aria-label="有氧三个阶段">
+                      <ol
+                        className="exercise-timer-stages"
+                        aria-label="有氧三个阶段"
+                      >
                         {exercise.timerSegments.map((segment, index) => {
                           const isStageActive = index === cardioStage.index;
                           const isStageDone = index < cardioStage.index;
@@ -1133,7 +1356,11 @@ export default function TrainingModule({
                         </button>
                       </div>
 
-                      <p className="exercise-timer-sound-note" data-exercise-timer-sound-note="" role="status">
+                      <p
+                        className="exercise-timer-sound-note"
+                        data-exercise-timer-sound-note=""
+                        role="status"
+                      >
                         {cardioSoundNote}
                       </p>
                       <span
@@ -1158,14 +1385,19 @@ export default function TrainingModule({
                     data-step-direction="prev"
                     disabled={safeExerciseIndex === 0}
                     onClick={() => {
-                      onSelectExercise(Math.max(0, safeExerciseIndex - 1), "back");
+                      onSelectExercise(
+                        Math.max(0, safeExerciseIndex - 1),
+                        "back",
+                      );
                       scrollActiveExerciseIntoView();
                     }}
                   >
                     上一动作
                   </button>
                   <span>
-                    {nextExercise ? `接下来 · ${nextExercise.name}` : "已到最后一项，完成后勾选打卡"}
+                    {nextExercise
+                      ? `接下来 · ${nextExercise.name}`
+                      : "已到最后一项，完成后勾选打卡"}
                   </span>
                   <button
                     type="button"
@@ -1173,7 +1405,10 @@ export default function TrainingModule({
                     data-step-direction="next"
                     disabled={safeExerciseIndex === totalExercises - 1}
                     onClick={() => {
-                      onSelectExercise(getNextExerciseIndex(safeExerciseIndex, totalExercises), "forward");
+                      onSelectExercise(
+                        getNextExerciseIndex(safeExerciseIndex, totalExercises),
+                        "forward",
+                      );
                       scrollActiveExerciseIntoView();
                     }}
                   >
@@ -1196,6 +1431,9 @@ export default function TrainingModule({
             </button>
           </div>
         </section>
+        <button className={ui.link} type="button" onClick={onNutrition}>
+          练后这样吃 →
+        </button>
       </main>
     </section>
   );

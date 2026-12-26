@@ -48,6 +48,8 @@ export default function BmiModal({
   const preview = getBmiInfo(Number(heightInput || 0), Number(weightInput || 0));
 
   const handleApply = () => {
+    const invalid = document.querySelector<HTMLInputElement>(".bmi-modal-grid input:invalid");
+    if(invalid){invalid.reportValidity();return}
     onApply(heightInput ? Number(heightInput) : null, weightInput ? Number(weightInput) : null);
     onClose();
   };

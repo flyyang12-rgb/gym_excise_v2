@@ -259,7 +259,7 @@ const fatLossExercisePairs: ExerciseItem[][] = [
   ],
 ];
 
-function createFatLossCardio(
+export function createFatLossCardio(
   equipment: "bike" | "treadmill",
   minutes: number,
   recovery = false,
@@ -569,6 +569,7 @@ export const workoutLibrary: Record<string, WorkoutTemplate> = {
       },
       {
         name: "单车冲刺",
+        phase: "cardio",
         sets: "6 轮 × 30 秒",
         note: "30 秒快踩，60 秒慢踩。",
         equipment: "bike",

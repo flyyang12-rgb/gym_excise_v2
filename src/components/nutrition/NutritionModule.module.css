@@ -1,0 +1,104 @@
+.guide,
+.logs {
+  padding: clamp(16px, 4vw, 28px);
+  border-radius: var(--radius-xl);
+  color: var(--ink);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.guide {
+  background: var(--hero-bg);
+}
+
+.logs {
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--card-line);
+  margin-top: 16px;
+}
+
+.guide p,
+.logs p {
+  font-size: 14px;
+  margin: 6px 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.times article {
+  background: var(--bg);
+  border: 1px solid var(--card-line);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.times small {
+  font-weight: 700;
+  color: var(--accent-deep);
+}
+
+.logsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.logsHead h3 {
+  margin: 0;
+}
+
+.dateSelect {
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--card-line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  min-height: 36px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.itemButton {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--card-line);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.itemButton strong {
+  font-weight: 600;
+}
+
+.itemMeta {
+  color: var(--muted);
+  font-size: 13px;
+  flex-shrink: 0;
+}
