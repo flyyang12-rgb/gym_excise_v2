@@ -129,8 +129,10 @@ export default function TrainingModule({
   const [mascotPaused, setMascotPaused] = useState(false);
 
   const mascotRef = useRef<HTMLDivElement | null>(null);
+  const guideBodyRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<CardioTimerAudio | null>(null);
   const soundEnabledRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const guideTabRefs = useRef<Record<GuideTabKey, HTMLButtonElement | null>>({
     steps: null,
     breathing: null,
@@ -195,6 +197,11 @@ export default function TrainingModule({
     activeExerciseIndex,
     activeWorkout?.exercises[activeExerciseIndex]?.exerciseId,
   ]);
+
+  // 切换动作指导子标签时回到文本顶部，避免停留在上次滚动位置
+  useEffect(() => {
+    if (guideBodyRef.current) guideBodyRef.current.scrollTop = 0;
+  }, [activeGuideTab]);
 
   // 倒计时跟随绝对截止时间，切换模块不重启。
   const restEnd = restState?.endAt;
@@ -418,6 +425,10 @@ export default function TrainingModule({
               <h1 id="tonightTitle">
                 {activeWorkout ? activeWorkout.title : "健身小助手"}
               </h1>
+              <p className={s.heroMotto}>
+                <span>简单的事情重复做，</span>
+                <span>重复的事情一直做</span>
+              </p>
               <p className={s.heroMeta}>
                 {activeWorkout
                   ? [
@@ -606,9 +617,34 @@ export default function TrainingModule({
             </section>
           ) : (
             <div
-              className={`is-${stepMotion}`}
+              className={s.stepperWrap}
               aria-label="动作分步训练"
               aria-live="polite"
+              onTouchStart={(event) => {
+                const t = event.changedTouches[0];
+                if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+              }}
+              onTouchCancel={() => {
+                touchStartRef.current = null;
+              }}
+              onTouchEnd={(event) => {
+                const start = touchStartRef.current;
+                touchStartRef.current = null;
+                const t = event.changedTouches[0];
+                if (!start || !t) return;
+                const dx = t.clientX - start.x;
+                const dy = t.clientY - start.y;
+                if (Math.abs(dx) < 56 || Math.abs(dx) <= Math.abs(dy) * 1.4)
+                  return;
+                if (dx < 0 && safeExerciseIndex < totalExercises - 1) {
+                  onSelectExercise(
+                    getNextExerciseIndex(safeExerciseIndex, totalExercises),
+                    "forward",
+                  );
+                } else if (dx > 0 && safeExerciseIndex > 0) {
+                  onSelectExercise(Math.max(0, safeExerciseIndex - 1), "back");
+                }
+              }}
             >
               <div className={s.stepBar}>
                 <div
@@ -651,7 +687,13 @@ export default function TrainingModule({
                 </span>
               </div>
 
-              <div className={s.exHead}>
+              <div
+                key={exercise.slotId}
+                className={
+                  stepMotion === "back" ? s.slideBack : s.slideForward
+                }
+              >
+                <div className={s.exHead}>
                 <div className={s.exTitle}>
                   <strong>{exercise.name}</strong>
                   <span className={s.exSets}>{exercise.sets}</span>
@@ -789,6 +831,7 @@ export default function TrainingModule({
                   })}
                 </div>
                 <div
+                  ref={guideBodyRef}
                   className={s.guideBody}
                   role="tabpanel"
                   tabIndex={0}
@@ -928,6 +971,7 @@ export default function TrainingModule({
                   </span>
                 </div>
               )}
+              </div>
 
               <div className={s.navRow}>
                 <button

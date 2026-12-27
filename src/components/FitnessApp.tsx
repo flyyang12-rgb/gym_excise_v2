@@ -441,7 +441,7 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
         setLastJournal(moduleName);
       }
       if (scrollToTop) {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        window.scrollTo({ top: 0, behavior: "auto" });
       }
     },
     [],
@@ -475,7 +475,7 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
     window.setTimeout(() => {
       const fallbackEl = document.querySelector<HTMLElement>(".workout-panel");
       const top = savedTop ?? (fallbackEl ? fallbackEl.offsetTop - 18 : 0);
-      window.scrollTo({ top, behavior: "smooth" });
+      window.scrollTo({ top, behavior: savedTop !== null ? "auto" : "smooth" });
     }, 60);
   }, [returnScrollY]);
 

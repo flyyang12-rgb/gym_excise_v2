@@ -53,6 +53,7 @@ export default function EquipmentModule({
   );
 
   const listRef = useRef<HTMLDivElement | null>(null);
+  const chipStripRef = useRef<HTMLDivElement | null>(null);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
   const handledJumpRef = useRef<number | null>(null);
 
@@ -145,6 +146,26 @@ export default function EquipmentModule({
       cancelAnimationFrame(rafId);
     };
   }, [visible, jumpRequest, order, goToSlide]);
+
+  // 切换器械时横向把当前选中芯片滚到可见居中位置，不动页面纵向滚动
+  useEffect(() => {
+    if (!visible) return;
+    const strip = chipStripRef.current;
+    if (!strip || !strip.clientWidth) return;
+    const btn = strip.children[activeIndex] as HTMLElement | undefined;
+    if (!btn) return;
+    const targetLeft = Math.max(
+      0,
+      btn.offsetLeft - (strip.clientWidth - btn.offsetWidth) / 2,
+    );
+    const reduceMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    )?.matches;
+    strip.scrollTo({
+      left: targetLeft,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  }, [visible, activeIndex]);
 
   // 高亮生命周期独立管理，离开页面或超时后可靠清除。
   useEffect(() => {
@@ -258,7 +279,12 @@ export default function EquipmentModule({
         className={`equipment-panel ${sub.flatStage}`}
         hidden={view !== "guide"}
       >
-        <div className={sub.chipStrip} role="group" aria-label="选择器械">
+        <div
+          ref={chipStripRef}
+          className={sub.chipStrip}
+          role="group"
+          aria-label="选择器械"
+        >
           {order.map((key, index) => (
             <button
               key={key}

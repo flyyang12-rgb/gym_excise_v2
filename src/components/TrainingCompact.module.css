@@ -66,7 +66,7 @@
 .heroCopy {
   min-width: 0;
   display: grid;
-  gap: 8px;
+  gap: 6px;
 }
 
 .heroCopy h1 {
@@ -78,11 +78,23 @@
   letter-spacing: -0.02em;
 }
 
-.heroMeta {
+.heroMotto {
   margin: 0;
   font-size: 14px;
-  color: rgba(43, 38, 34, 0.72);
-  line-height: 1.5;
+  font-weight: 700;
+  color: var(--accent-deep);
+  line-height: 1.45;
+}
+
+.heroMotto span {
+  display: inline-block;
+}
+
+.heroMeta {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(43, 38, 34, 0.68);
+  line-height: 1.45;
 }
 
 .heroActions {
@@ -229,6 +241,40 @@
   gap: 18px;
 }
 
+.stepperWrap {
+  display: grid;
+}
+
+.slideForward {
+  animation: slideInRight 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.slideBack {
+  animation: slideInLeft 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes slideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 .stepBar {
   display: flex;
   align-items: center;
@@ -277,6 +323,7 @@
   justify-content: space-between;
   gap: 14px;
   margin-top: 18px;
+  min-height: 62px;
 }
 
 .exTitle {
@@ -349,8 +396,9 @@
   display: flex;
   align-items: center;
   gap: 16px;
-  margin-top: 18px;
+  margin-top: 16px;
   padding: 14px;
+  min-height: 136px;
   border-radius: 16px;
   background: #faf8f4;
 }
@@ -442,9 +490,12 @@
 
 .guideBody {
   font-size: 15px;
-  line-height: 1.8;
+  line-height: 1.7;
   color: var(--ink);
-  padding: 12px 4px 0;
+  padding: 12px 4px 4px;
+  height: 136px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .guideBody ol,
@@ -454,7 +505,7 @@
 }
 
 .guideBody li + li {
-  margin-top: 10px;
+  margin-top: 8px;
 }
 
 .guideBody p {
@@ -465,7 +516,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
-  margin-top: 22px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--card-line);
+  background: var(--surface);
 }
 
 .navBtn {
@@ -477,11 +531,47 @@
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
+  transition: transform 130ms ease, background-color 140ms ease;
+}
+
+.navBtn:active:not(:disabled),
+.dots button:active,
+.dayBtn:active,
+.seg button:active,
+.tutorialBtn:active,
+.checkBtn:active {
+  transform: scale(0.97);
 }
 
 .navBtn:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+@media (max-width: 760px) {
+  .navRow {
+    position: sticky;
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    z-index: 5;
+    margin-inline: -16px;
+    padding: 10px 16px;
+    border-radius: 0 0 18px 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slideForward,
+  .slideBack {
+    animation: none;
+  }
+  .navBtn:active:not(:disabled),
+  .dots button:active,
+  .dayBtn:active,
+  .seg button:active,
+  .tutorialBtn:active,
+  .checkBtn:active {
+    transform: none;
+  }
 }
 
 @media (min-width: 720px) {
