@@ -1,270 +1,258 @@
 "use client";
 
-import { useState } from "react";
-import { mealGuide } from "@/data/nutrition-guide";
+import { type FormEvent, useState } from "react";
 import { createId, type Meal, type Backup } from "@/lib/storage";
-import { todayKey } from "@/lib/workout-utils";
-import type { GoalKey } from "@/types/fitness";
+import { Conflict, equal } from "@/lib/sync";
+import {
+  DayField,
+  EditActions,
+  EditIcon,
+  friendlyDate,
+  previousDays,
+} from "../journal/JournalControls";
+import ui from "../journal/Journal.module.css";
 import styles from "./NutritionModule.module.css";
-import ui from "../Records.module.css";
-
-const labels = {
-  breakfast: "早餐",
-  lunch: "午餐",
-  dinner: "晚餐",
-  snack: "加餐",
-};
-const nutrients = {
-  calories: "热量 (kcal)",
-  protein: "蛋白质 (g)",
-  carbs: "碳水 (g)",
-  fat: "脂肪 (g)",
-};
-
-function newMeal(date: string, food = "", portion = ""): Meal {
-  return {
-    date,
-    id: createId(),
-    meal: "dinner",
-    food,
-    portion,
-    calories: null,
-    protein: null,
-    carbs: null,
-    fat: null,
-  };
-}
 
 interface Props {
   active: boolean;
-  goal: GoalKey;
-  train: boolean;
   today: string;
   records: Meal[];
   checkins: Backup["checkins"];
-  onCheckin: (day: string, done: boolean) => void;
-  onChange: (next: Meal[]) => void;
+  onChange: (item: Meal, action: "add" | "edit" | "delete") => Promise<void>;
+}
+
+function Bowl() {
+  return (
+    <svg
+      className={styles.bowl}
+      viewBox="0 0 128 94"
+      aria-hidden="true"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="74" cy="45" r="39" fill="var(--paper)" />
+      <g stroke="var(--ink)" strokeWidth="2.6">
+        <path d="m68 53 44-41M76 54l44-31" />
+        <path
+          fill="var(--accent-soft)"
+          d="M23 49q3-15 18-14 6-9 15-4 10-5 17 6 11 1 13 12"
+        />
+        <path d="M45 42l3-2m13-2 3 1" />
+        <path
+          fill="var(--accent-solid)"
+          d="M18 48h77c-2 17-19 31-38 31S22 66 18 48Z"
+        />
+        <path d="M44 77v6h24v-6M19 54h75" />
+        <path d="M32 61q3 5 9 7" stroke="var(--on-accent)" />
+      </g>
+      <path
+        d="M34 26c-6-6 5-8 0-14m13 10c-6-7 6-9 0-16m14 16c-5-5 4-7 0-11"
+        stroke="var(--accent-deep)"
+        strokeWidth="2.5"
+      />
+    </svg>
+  );
 }
 
 export default function NutritionModule({
   active,
-  goal,
-  train,
   today,
   records,
   checkins,
-  onCheckin,
   onChange,
 }: Props) {
   const [selected, select] = useState("");
-  const date = selected || today;
-  const checked = !!checkins[date]?.nutrition;
-  const [edit, setEdit] = useState<Meal | null>(null);
-  const items = records.filter((r) => r.date === date);
-  const recent = records[0];
-  const isEditingExisting = Boolean(
-    edit && records.some((r) => r.id === edit.id),
-  );
+  const day = selected || today;
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [editing, setEditing] = useState<Meal | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const days = previousDays(today, 7);
+  const items = records.filter((r) => r.date === day);
+  const logged = new Set(records.map((r) => r.date));
+  const stale =
+    editing &&
+    !equal(
+      editing,
+      records.find((row) => row.id === editing.id),
+    );
 
-  const save = (meal: Meal) => {
-    onChange([meal, ...records.filter((r) => r.id !== meal.id)]);
-    setEdit(null);
-  };
+  function chooseDate(date: string) {
+    select(date === today ? "" : date);
+    setError("");
+  }
+
+  async function save(item: Meal, action: "add" | "edit" | "delete") {
+    if (busy || stale) return;
+    setBusy(true);
+    try {
+      await onChange(item, action);
+      if (action === "add") setDrafts((old) => ({ ...old, [day]: "" }));
+      setEditing(null);
+      setError("");
+      if (day === today) select("");
+    } catch (e) {
+      setError(
+        e instanceof Conflict
+          ? "记录有变动，请核对后重试。"
+          : "没能保存，请检查浏览器存储空间。",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const food = String(new FormData(e.currentTarget).get("food") ?? "").trim();
+    if (!food || food.length > 120) {
+      setError("写下吃了什么，最多 120 个字。");
+      return;
+    }
+    if (stale) return;
+    if (editing) save({ ...editing, food }, "edit");
+    else save({ id: createId(), date: day, food }, "add");
+  }
 
   return (
     <section
       hidden={!active}
       data-module="nutrition"
-      className={"app-module app-module-page" + (active ? " is-active" : "")}
+      className={"app-module " + ui.page + (active ? " is-active" : "")}
       aria-label="饮食模块"
     >
-      <section className={styles.guide}>
-        <p className="panel-tag">
-          {goal === "muscleGain" ? "增肌" : "减脂"} ·{" "}
-          {train ? "训练日" : "休息日"}
-        </p>
-        <h2>今天怎么吃</h2>
-        <p>
-          全天搭配可参考每餐一掌心蛋白 / 一拳主食 / 两拳蔬菜，按饥饿感调整。
-        </p>
-        <div className={styles.times}>
-          {mealGuide(goal, train).map(({ title, time, options }) => (
-            <article key={title}>
-              <small>{time}</small>
-              <h3>{title}</h3>
-              {options.map((text) => (
-                <p key={text}>{text}</p>
-              ))}
-            </article>
-          ))}
+      <section className={ui.hero}>
+        <div className={styles.head}>
+          <div>
+            <DayField
+              today={today}
+              value={day}
+              label="记录日期"
+              onChange={chooseDate}
+              disabled={busy || !!editing}
+            />
+            <h2>{editing ? "修改饮食记录" : "吃了什么？"}</h2>
+          </div>
+          <Bowl />
         </div>
+        <form
+          key={editing ? "edit:" + editing.id : "new"}
+          onSubmit={submit}
+          autoComplete="off"
+        >
+          <div className={styles.inputRow}>
+            <input
+              className={ui.field}
+              aria-label="吃了什么"
+              placeholder="比如豆浆和鸡蛋"
+              readOnly={busy}
+              name="food"
+              maxLength={120}
+              autoFocus={!!editing}
+              defaultValue={editing?.food}
+              value={editing ? undefined : (drafts[day] ?? "")}
+              onChange={(e) => {
+                const text = e.currentTarget.value;
+                if (!editing) {
+                  setDrafts((old) => ({ ...old, [day]: text }));
+                  if (day === today) select(text ? day : "");
+                }
+                setError("");
+              }}
+            />
+            {!editing && (
+              <button type="submit" disabled={busy} className={ui.primary}>
+                记下
+              </button>
+            )}
+          </div>
+          {editing && (
+            <EditActions
+              disabled={busy || !!stale}
+              description={"「" + editing.food + "」"}
+              onCancel={() => {
+                setEditing(null);
+                setError("");
+              }}
+              onDelete={() => save(editing, "delete")}
+            />
+          )}
+          {stale && (
+            <p role="alert" className={ui.error}>
+              记录已更新，取消后可查看。
+            </p>
+          )}
+          {error && (
+            <p role="alert" className={ui.error}>
+              {error}
+            </p>
+          )}
+        </form>
       </section>
 
-      <section className={styles.logs}>
-        <div className={styles.logsHead}>
-          <h3>{selected ? "饮食快记" : "今日饮食快记"}</h3>
-          <select
-            className={styles.dateSelect}
-            aria-label="记录日期"
-            value={selected}
-            onChange={(e) => {
-              select(e.target.value);
-              setEdit(null);
-            }}
-          >
-            {Array.from({ length: 7 }, (_, i) => {
-              const d = new Date(today + "T12:00:00");
-              d.setDate(d.getDate() - i);
-              const day = todayKey(d);
-              return (
-                <option key={day} value={i ? day : ""}>
-                  {i ? day.slice(5) : "今天"}
-                </option>
-              );
-            })}
-          </select>
-        </div>
-
-        <button
-          className={styles.checkin}
-          type="button"
-          aria-pressed={checked}
-          onClick={() => onCheckin(date, !checked)}
-        >
-          {checked ? "今天吃稳了 ✓" : "今天吃稳了 · 打卡"}
-        </button>
-        <p className={styles.muted}>想记就记，份量和营养都可以留空。</p>
-
-        <div className={ui.row}>
+      <div className={styles.week} role="group" aria-label="最近七天">
+        {days.map((date) => (
           <button
+            key={date}
             type="button"
-            className={ui.primary}
-            onClick={() => setEdit(newMeal(date))}
+            aria-label={
+              friendlyDate(date, today) + (logged.has(date) ? "，有记录" : "")
+            }
+            aria-pressed={date === day}
+            disabled={busy || !!editing}
+            onClick={() => chooseDate(date)}
           >
-            + 记一餐
+            <span>
+              {date === today
+                ? "今天"
+                : "周" +
+                  "日一二三四五六"[new Date(date + "T12:00:00").getDay()]}
+            </span>
+            <strong>{Number(date.slice(-2))}</strong>
+            <i data-logged={logged.has(date)} />
           </button>
-          {recent && (
-            <button
-              type="button"
-              onClick={() => save({ ...recent, id: createId(), date })}
-            >
-              + 再来一份{recent.food}
-            </button>
-          )}
-        </div>
+        ))}
+      </div>
 
-        {edit && (
-          <form
-            key={edit.id}
-            className={ui.block}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              const food = String(form.get("food")).trim();
-              if (!food) return;
-              const next = {
-                ...edit,
-                meal: form.get("meal") as Meal["meal"],
-                food,
-                portion: String(form.get("portion")).trim(),
-              };
-              for (const key of Object.keys(
-                nutrients,
-              ) as (keyof typeof nutrients)[])
-                next[key] = form.get(key) ? Number(form.get(key)) : null;
-              save(next);
-            }}
-          >
-            <div className={ui.row}>
-              <select aria-label="餐次" name="meal" defaultValue={edit.meal}>
-                {Object.entries(labels).map(([k, v]) => (
-                  <option key={k} value={k}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-              <input
-                aria-label="食物名"
-                placeholder="吃了什么，比如鸡蛋和牛奶"
-                required
-                pattern=".*\S.*"
-                name="food"
-                maxLength={120}
-                defaultValue={edit.food}
-              />
-              <input
-                aria-label="份量"
-                placeholder="份量（选填）"
-                name="portion"
-                maxLength={60}
-                defaultValue={edit.portion}
-              />
-            </div>
-
-            <details>
-              <summary>营养信息（可选）</summary>
-              <div className={ui.row}>
-                {Object.entries(nutrients).map(([k, label]) => (
-                  <label key={k}>
-                    {label}
-                    <input
-                      name={k}
-                      type="number"
-                      step="any"
-                      min="0"
-                      max="10000"
-                      defaultValue={edit[k as keyof typeof nutrients] ?? ""}
-                    />
-                  </label>
-                ))}
-              </div>
-            </details>
-
-            <div className={ui.row}>
-              <button type="submit" className={ui.primary}>
-                保存
-              </button>
+      <div className={ui.sectionTitle}>
+        <h3>
+          {day === today ? "今天的记录" : friendlyDate(day, today) + "的记录"}
+        </h3>
+        <span className={ui.muted} role="status">
+          {items.length} 条
+        </span>
+      </div>
+      {items.length ? (
+        <ul className={ui.list} aria-label="饮食记录">
+          {items.map((record) => (
+            <li key={record.id}>
               <button
                 type="button"
-                className={ui.ghost}
-                onClick={() => setEdit(null)}
+                className={ui.item}
+                disabled={busy || !!editing}
+                aria-label={"编辑饮食：" + record.food}
+                onClick={() => {
+                  setError("");
+                  select(day);
+                  setEditing(record);
+                }}
               >
-                取消
+                <span>{record.food}</span>
+                <EditIcon />
               </button>
-              {isEditingExisting && (
-                <button
-                  type="button"
-                  className={ui.danger}
-                  onClick={() => {
-                    onChange(records.filter((x) => x.id !== edit.id));
-                    setEdit(null);
-                  }}
-                >
-                  删除
-                </button>
-              )}
-            </div>
-          </form>
-        )}
-
-        <div className={styles.list} aria-live="polite">
-          {items.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              className={styles.itemButton}
-              aria-label={`编辑${labels[r.meal]}：${r.food}`}
-              onClick={() => setEdit(r)}
-            >
-              <span>
-                <strong>{labels[r.meal]}</strong> · {r.food}
-                {r.portion ? ` ${r.portion}` : ""}
-              </span>
-              <span className={styles.itemMeta}>修改</span>
-            </button>
+            </li>
           ))}
-        </div>
-      </section>
+        </ul>
+      ) : (
+        <p className={ui.empty}>
+          {checkins[day]?.nutrition && !checkins[day].nutritionFromFood
+            ? "这天有旧版饮食打卡，没有食物明细。"
+            : day === today
+              ? "今天还没有记录"
+              : "这天没有饮食记录"}
+        </p>
+      )}
     </section>
   );
 }

@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createId,
   empty,
+  fields,
+  keys,
+  scoped,
   loadData,
   saveData,
   type Backup,
@@ -12,13 +15,14 @@ import {
   weekProgress,
   completedThisWeek,
   weeklyCount,
-  getWeekdayIndex,
 } from "@/lib/workout-utils";
+import { changeMeals } from "@/lib/meals";
 import { recentChange } from "@/lib/sessions";
 import NutritionModule from "./nutrition/NutritionModule";
+import LedgerModule from "./ledger/LedgerModule";
 import CheckinCalendar from "./CheckinCalendar";
 import { trainingDone, setCheckin } from "@/lib/checkins";
-import { Conflict, equal } from "@/lib/sync";
+import { commitJournal, Conflict, equal, type Account } from "@/lib/sync";
 import DataTools from "./DataTools";
 import ui from "./Records.module.css";
 import {
@@ -48,7 +52,22 @@ import BmiModal from "./modals/BmiModal";
 import StretchModal from "./modals/StretchModal";
 import TutorialSheet from "./modals/TutorialSheet";
 
-export default function FitnessApp() {
+function changesPlan(current: Backup, next: Backup) {
+  const today = todayKey();
+  return (
+    next.profile.goal !== current.profile.goal ||
+    next.profile.trainDaysPerWeek !== current.profile.trainDaysPerWeek ||
+    !equal(next.overrides[today], current.overrides[today])
+  );
+}
+
+interface Props {
+  account?: Account;
+  onSignedOut?: () => void;
+}
+
+export default function FitnessApp({ account, onSignedOut }: Props) {
+  const owner = account?.owner;
   const mediaEnabled = isMediaEnabled();
 
   const [mounted, setMounted] = useState(false);
@@ -56,9 +75,10 @@ export default function FitnessApp() {
   const { profile, progress: progressStore, notes: trainingNotes } = data;
   const [date, setDate] = useState(() => todayKey());
   const [warning, setWarning] = useState("");
+  const [syncIssue, setSyncIssue] = useState("");
   const [revision, setRevision] = useState(0);
-  const [manualDay, setManualDay] = useState(false);
   const previous = useRef(empty);
+  const accountPanel = useRef<HTMLDetailsElement>(null);
   const weekly = useMemo(
     () => weekProgress(progressStore),
     [progressStore, date],
@@ -66,41 +86,62 @@ export default function FitnessApp() {
   useEffect(() => {
     if (!mounted || previous.current === data) return;
     try {
-      saveData(data, previous.current);
+      saveData(data, previous.current, owner);
       previous.current = data;
     } catch {
       setWarning("浏览器存储空间不足或不可用，请导出备份。");
     }
-  }, [data, mounted]);
+  }, [data, mounted, owner]);
   const timerActive = useRef(false);
-  const onTimerChange = useCallback((active: boolean) => {
-    timerActive.current = active;
-  }, []);
-  const applySync = useCallback((next: Backup, manual: boolean) => {
-    const current = previous.current;
-    if (equal(current, next)) return;
-    // 切换计划或动作会重置训练计时，计时期间留给用户手动合并。
-    const today = todayKey();
-    if (
-      !manual &&
-      timerActive.current &&
-      (next.profile.goal !== current.profile.goal ||
-        next.profile.trainDaysPerWeek !== current.profile.trainDaysPerWeek ||
-        !equal(next.overrides[today], current.overrides[today]))
-    )
-      throw new Conflict();
-    saveData(next, previous.current);
-    previous.current = next;
-    setData(next);
-  }, []);
+  const [deferPlan, setDeferPlan] = useState(false);
+  const onTimerChange = useCallback(
+    (active: boolean) => {
+      timerActive.current = active;
+      if (!active && deferPlan) {
+        const fresh = loadData(owner);
+        if (!fresh.warning) {
+          previous.current = fresh.data;
+          setData(fresh.data);
+        }
+        setDeferPlan(false);
+      }
+    },
+    [deferPlan, owner],
+  );
+  const applySync = useCallback(
+    (next: Backup, manual: boolean) => {
+      const current = previous.current;
+      if (equal(current, next)) return;
+      // 切换计划或动作会重置训练计时，计时期间留给用户手动合并。
+      if (!manual && timerActive.current && changesPlan(current, next))
+        throw new Conflict();
+      commitJournal(current, next, owner);
+      previous.current = next;
+      setData(next);
+    },
+    [owner],
+  );
+
+  const saveJournal = async (next: Backup) => {
+    const write = () => {
+      if (previous.current !== data) throw new Conflict();
+      commitJournal(data, next, owner);
+      previous.current = next;
+      setData(next);
+    };
+    // 锁只包住本机的检查和写入，弱网请求不会挡住用户继续记录。
+    const locks = window.navigator.locks;
+    if (locks) await locks.request(scoped("fitness-journal", owner), write);
+    else write();
+  };
+
   const restore = (next: Backup) => {
-    saveData(next);
+    saveData(next, undefined, owner);
     previous.current = next;
     setData(next);
     setRevision((r) => r + 1);
     setActiveExerciseIndex(0);
     setActiveDayId("");
-    setManualDay(false);
     setWarning("");
     stretchPromptedWorkoutsRef.current.clear();
   };
@@ -139,21 +180,32 @@ export default function FitnessApp() {
   );
 
   useEffect(() => {
-    const loaded = loadData();
+    const loaded = loadData(owner);
     previous.current = loaded.data;
     setData(loaded.data);
     if (loaded.warning)
       setWarning("部分本地记录暂时无法读取，请检查浏览器存储。");
     setMounted(true);
     const refresh = () => setDate(todayKey());
-    // 另一标签页退出后，清掉当前页内存中仍可见的旧账户记录。
+    const watch = new Set(fields.map((key) => scoped(keys[key], owner)));
     const onStorage = (event: StorageEvent) => {
-      if (
-        event.key === "fitness_helper_owner_v1" &&
-        event.oldValue &&
-        !event.newValue
-      )
-        location.reload();
+      if (!event.key || !watch.has(event.key)) return;
+      const fresh = loadData(owner);
+      if (fresh.warning) {
+        setWarning("部分本地记录暂时无法读取，请检查浏览器存储。");
+        return;
+      }
+      const current = previous.current;
+      if (equal(fresh.data, current)) return;
+      // 同浏览器的所有记录共用一个合并基线，不能用旧页面反向覆盖其他标签的改动。
+      const next = fresh.data;
+      if (timerActive.current && changesPlan(current, next)) {
+        next.profile = current.profile;
+        next.overrides = current.overrides;
+        setDeferPlan(true);
+      }
+      previous.current = next;
+      setData(next);
     };
     window.addEventListener("storage", onStorage);
     const timer = setInterval(refresh, 30000);
@@ -163,11 +215,10 @@ export default function FitnessApp() {
       clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, []);
+  }, [owner]);
   useEffect(() => {
     setActiveDayId("");
     setActiveExerciseIndex(0);
-    setManualDay(false);
   }, [date]);
   useEffect(() => {
     if (mounted && !plan.some((item) => item.id === activeDayId)) {
@@ -252,7 +303,6 @@ export default function FitnessApp() {
 
   const handleChangeGoal = useCallback((goal: GoalKey) => {
     setData((d) => ({ ...d, profile: { ...d.profile, goal } }));
-    setManualDay(false);
     setActiveDayId("");
     setActiveExerciseIndex(0);
     setStepMotion("forward");
@@ -263,14 +313,12 @@ export default function FitnessApp() {
       ...d,
       profile: { ...d.profile, trainDaysPerWeek: frequency },
     }));
-    setManualDay(false);
     setActiveDayId("");
     setActiveExerciseIndex(0);
     setStepMotion("forward");
   }, []);
 
   const handleSelectDay = useCallback((dayId: string) => {
-    setManualDay(true);
     setActiveDayId((prev) => {
       if (prev !== dayId) {
         setActiveExerciseIndex(0);
@@ -411,21 +459,26 @@ export default function FitnessApp() {
   const count = completedThisWeek(weekly, date);
   const change = recentChange(data.sessions);
   const todayMeals = data.nutrition.filter((r) => r.date === date);
-  const trainingDay = manualDay
-    ? activeWorkout?.type === "train"
-    : plan.some(
-        (w) =>
-          w.type === "train" &&
-          (getWeekdayIndex(w.day) === new Date().getDay() ||
-            Object.values(progressStore[date]?.[w.id] ?? {}).some(Boolean)),
-      );
-  const openNutrition = () => {
-    setManualDay(true);
-    handleSelectModule("nutrition");
+  const openNutrition = () => handleSelectModule("nutrition");
+  const openAccount = () => {
+    handleSelectModule("equipment", false);
+    window.requestAnimationFrame(() => {
+      const panel = accountPanel.current;
+      if (!panel) return;
+      panel.open = true;
+      panel.querySelector("summary")?.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "center", behavior: "instant" });
+    });
   };
   return (
     <>
       <div className="app-shell">
+        {(warning || syncIssue) &&
+          (activeModule === "nutrition" || activeModule === "ledger") && (
+            <p role="status" className={ui.syncIssue}>
+              {warning || syncIssue}
+            </p>
+          )}
         <TrainingModule
           active={activeModule === "training"}
           mounted={mounted}
@@ -451,6 +504,7 @@ export default function FitnessApp() {
               }),
           }}
           onNutrition={openNutrition}
+          onOpenAccount={account ? openAccount : undefined}
           onTimerChange={onTimerChange}
           mediaEnabled={mediaEnabled}
           versionTitle={versionTitle}
@@ -477,42 +531,38 @@ export default function FitnessApp() {
 
         {mounted && (
           <NutritionModule
-            key={"food" + revision + date}
+            key={"food" + revision}
             active={activeModule === "nutrition"}
-            goal={profile.goal}
-            train={trainingDay}
             today={date}
             records={data.nutrition}
             checkins={data.checkins}
-            onCheckin={(day, done) => {
-              const timestamp = new Date().toISOString();
-              setData((d) => ({
-                ...d,
-                checkins: setCheckin(
-                  d.checkins,
-                  day,
-                  "nutrition",
-                  done,
-                  timestamp,
-                ),
-              }));
-            }}
-            onChange={(nutrition) => setData((d) => ({ ...d, nutrition }))}
+            onChange={(item, action) =>
+              saveJournal(
+                changeMeals(data, item, action, new Date().toISOString()),
+              )
+            }
+          />
+        )}
+        {mounted && (
+          <LedgerModule
+            key={"ledger" + revision}
+            active={activeModule === "ledger"}
+            today={date}
+            entries={data.ledger}
+            onChange={(ledger) => saveJournal({ ...data, ledger })}
           />
         )}
         <EquipmentModule
           overview={
             <section className={ui.summary}>
               <h3>本周概览</h3>
-              <p>
-                本周已练 {count} 次 ·{" "}
-                {count ? "练了就算数" : "按自己的节奏开始"}
-              </p>
+              <p>本周已练 {count} 次</p>
               {mounted && (
                 <CheckinCalendar
                   today={date}
                   checkins={data.checkins}
                   progress={progressStore}
+                  nutrition={data.nutrition}
                 />
               )}
               {change && <p>{change}</p>}
@@ -521,10 +571,16 @@ export default function FitnessApp() {
           tools={
             mounted && (
               <DataTools
+                account={account}
+                panel={accountPanel}
+                onSignedOut={onSignedOut}
+                reportIssue={setSyncIssue}
                 data={data}
                 applySync={applySync}
                 restore={restore}
-                warning={warning}
+                warning={
+                  warning || (deferPlan ? "计时结束后更新训练计划。" : "")
+                }
               />
             )
           }

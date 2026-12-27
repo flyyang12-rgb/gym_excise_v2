@@ -49,6 +49,18 @@ drop policy if exists own_data on public.nutrition_logs;
 create policy own_data on public.nutrition_logs for all to authenticated
  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
+create table if not exists public.ledger_logs (
+ user_id uuid primary key references auth.users(id) on delete cascade,
+ payload jsonb not null check (jsonb_typeof(payload) = 'array'),
+ updated_at timestamptz not null default now()
+);
+alter table public.ledger_logs enable row level security;
+revoke all on public.ledger_logs from public, anon, authenticated;
+grant select, insert, update, delete on public.ledger_logs to authenticated;
+drop policy if exists own_data on public.ledger_logs;
+create policy own_data on public.ledger_logs for all to authenticated
+ using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
 create table if not exists public.plan_overrides (
  user_id uuid primary key references auth.users(id) on delete cascade,
  payload jsonb not null check (jsonb_typeof(payload) = 'object'),
@@ -118,6 +130,7 @@ begin
    'progress',(select payload from public.workout_logs where user_id=uid),
    'notes',(select payload from public.training_notes where user_id=uid),
    'nutrition',(select payload from public.nutrition_logs where user_id=uid),
+   'ledger',coalesce((select payload from public.ledger_logs where user_id=uid),'[]'::jsonb),
    'overrides',(select payload from public.plan_overrides where user_id=uid),
    'sessions',(select payload from public.workout_sessions where user_id=uid),
    'checkins',coalesce((select payload from public.daily_checkins where user_id=uid),'{}'::jsonb)
@@ -138,6 +151,12 @@ begin
  insert into public.nutrition_logs(user_id,payload)
  values(uid,snapshot->'nutrition')
  on conflict(user_id) do update set payload=excluded.payload, updated_at=now();
+ -- 旧客户端没有账本字段，缺失和主动清空必须分开。
+ if snapshot ? 'ledger' then
+  insert into public.ledger_logs(user_id,payload)
+  values(uid,snapshot->'ledger')
+  on conflict(user_id) do update set payload=excluded.payload, updated_at=now();
+ end if;
  insert into public.plan_overrides(user_id,payload)
  values(uid,snapshot->'overrides')
  on conflict(user_id) do update set payload=excluded.payload, updated_at=now();

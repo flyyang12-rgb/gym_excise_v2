@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { entriesSchema, entrySchema } from "./ledger";
 import { defaultState } from "./workout-utils";
 
 export const keys = {
@@ -6,12 +7,17 @@ export const keys = {
   notes: "fitness_helper_training_notes_v1",
   profile: "fitness_helper_profile_v1",
   nutrition: "fitness_helper_nutrition_v1",
+  ledger: "fitness_helper_ledger_v1",
   overrides: "fitness_helper_plan_overrides_v1",
   sessions: "fitness_helper_workout_sessions_v1",
   checkins: "fitness_helper_checkins_v1",
 } as const;
 
 export const corruptBackupKey = "fitness_helper_corrupt_backup_v1";
+
+export function scoped(key: string, owner?: string) {
+  return owner ? key + ":" + owner : key;
+}
 
 export function createId(): string {
   if (
@@ -40,21 +46,27 @@ const kg = z.number().min(0).max(999).nullable();
 const unique = (items: { id: string }[]) =>
   new Set(items.map((i) => i.id)).size === items.length;
 
-const meal = z.strictObject({
+const foodLog = z.strictObject({
   id,
   date,
-  meal: z.enum(["breakfast", "lunch", "dinner", "snack"]),
   food: z.string().trim().min(1).max(120),
+});
+
+// 旧餐次必须整体通过校验。新记录不虚构餐次，编辑旧记录也不剥掉旧字段。
+const legacyMeal = foodLog.extend({
+  meal: z.enum(["breakfast", "lunch", "dinner", "snack"]),
   portion: z.string().trim().max(60),
   calories: qty,
   protein: qty,
   carbs: qty,
   fat: qty,
 });
+export const mealSchema = z.union([foodLog, legacyMeal]);
 
 const checkin = z.strictObject({
   training: z.boolean().optional(),
   nutrition: z.boolean().optional(),
+  nutritionFromFood: z.literal(true).optional(),
   updatedAt: z.iso.datetime({ offset: true }),
 });
 
@@ -96,7 +108,8 @@ export const schemas = {
     workStartTime: z.iso.time({ precision: -1 }),
     workEndTime: z.iso.time({ precision: -1 }),
   }),
-  nutrition: z.array(meal).refine(unique),
+  nutrition: z.array(mealSchema).refine(unique),
+  ledger: entriesSchema,
   overrides: z.record(date, z.record(slotIdSchema, id)),
   sessions: z
     .record(z.string(), session)
@@ -105,13 +118,20 @@ export const schemas = {
     ),
 };
 
-export const backupSchema = z.strictObject({
+// 保留旧请求的缺省字段，交给 RPC 保护既有账本和打卡。
+export const syncWriteSchema = z.strictObject({
   version: z.literal(2),
   ...schemas,
+  checkins: schemas.checkins.optional(),
+  ledger: schemas.ledger.optional(),
+});
+
+export const backupSchema = syncWriteSchema.extend({
   checkins: schemas.checkins.default({}),
+  ledger: schemas.ledger.default([]),
 });
 export type Backup = z.infer<typeof backupSchema>;
-export type Meal = z.infer<typeof meal>;
+export type Meal = z.infer<typeof mealSchema>;
 export type Session = z.infer<typeof session>;
 
 export const empty: Backup = {
@@ -120,6 +140,7 @@ export const empty: Backup = {
   progress: {},
   notes: [],
   nutrition: [],
+  ledger: [],
   overrides: {},
   sessions: {},
   checkins: {},
@@ -149,17 +170,27 @@ export function parseBackup(input: unknown, current = empty): Backup {
       progress: raw.data[keys.progress],
       notes: raw.data[keys.notes],
     };
-  return backupSchema.parse(input);
+  const parsed = syncWriteSchema.parse(input);
+  return {
+    ...parsed,
+    checkins: parsed.checkins ?? {},
+    ledger: parsed.ledger ?? current.ledger,
+  };
 }
 
-function stashCorruptRaw(field: keyof typeof keys, raw: string) {
+function stashCorruptRaw(
+  field: keyof typeof keys,
+  raw: string,
+  owner?: string,
+) {
+  const key = scoped(corruptBackupKey, owner);
   try {
-    const existingRaw = localStorage.getItem(corruptBackupKey);
+    const existingRaw = localStorage.getItem(key);
     const existing = existingRaw
       ? (JSON.parse(existingRaw) as Record<string, string>)
       : {};
     existing[keys[field]] = raw;
-    localStorage.setItem(corruptBackupKey, JSON.stringify(existing));
+    localStorage.setItem(key, JSON.stringify(existing));
   } catch {
     // 备份空间不足时仍继续读取其他记录
   }
@@ -187,24 +218,20 @@ function recoverField<K extends keyof typeof keys>(
     }
     return { value: kept as Backup[K], hadInvalid };
   }
-  if (key === "notes" && Array.isArray(parsed)) {
+  if (
+    (key === "notes" || key === "nutrition" || key === "ledger") &&
+    Array.isArray(parsed)
+  ) {
+    const schema =
+      key === "notes"
+        ? noteItem
+        : key === "nutrition"
+          ? mealSchema
+          : entrySchema;
     const seen = new Set<string>();
     const kept = [];
     for (const item of parsed) {
-      const ok = noteItem.safeParse(item);
-      if (ok.success && !seen.has(ok.data.id)) {
-        seen.add(ok.data.id);
-        kept.push(ok.data);
-      }
-    }
-    return { value: kept as Backup[K], hadInvalid };
-  }
-
-  if (key === "nutrition" && Array.isArray(parsed)) {
-    const seen = new Set<string>();
-    const kept = [];
-    for (const item of parsed) {
-      const ok = meal.safeParse(item);
+      const ok = schema.safeParse(item);
       if (ok.success && !seen.has(ok.data.id)) {
         seen.add(ok.data.id);
         kept.push(ok.data);
@@ -295,35 +322,45 @@ function recoverField<K extends keyof typeof keys>(
   return { value: empty[key], hadInvalid };
 }
 
-export function loadData() {
+export function loadData(owner?: string) {
   const data = { ...empty };
   let warning = false;
   for (const key of fields) {
-    const raw = localStorage.getItem(keys[key]);
+    let raw: string | null;
+    try {
+      raw = localStorage.getItem(scoped(keys[key], owner));
+    } catch {
+      warning = true;
+      continue;
+    }
     if (raw === null) continue;
     try {
       const parsed = JSON.parse(raw);
       const recovered = recoverField(key, parsed);
       Object.assign(data, { [key]: recovered.value });
       if (recovered.hadInvalid) {
-        stashCorruptRaw(key, raw);
+        stashCorruptRaw(key, raw, owner);
         warning = true;
       }
     } catch {
-      stashCorruptRaw(key, raw);
+      stashCorruptRaw(key, raw, owner);
       warning = true;
     }
   }
   return { data, warning };
 }
 
-export function saveData(next: Backup, previous?: Backup) {
+export function saveData(next: Backup, previous?: Backup, owner?: string) {
   const rollback = new Map<string, string | null>();
   try {
     for (const k of fields) {
       if (previous && previous[k] === next[k]) continue;
-      rollback.set(keys[k], localStorage.getItem(keys[k]));
-      localStorage.setItem(keys[k], JSON.stringify(next[k]));
+      const key = scoped(keys[k], owner);
+      const old = localStorage.getItem(key);
+      const value = JSON.stringify(next[k]);
+      if (old === value) continue;
+      localStorage.setItem(key, value);
+      rollback.set(key, old);
     }
   } catch (error) {
     for (const [key, value] of rollback) {

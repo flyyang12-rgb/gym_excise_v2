@@ -139,3 +139,75 @@
 .cloud {
   flex: 1 1 100%;
 }
+
+.passwordForm {
+  display: grid;
+  gap: 8px;
+  max-width: 340px;
+  margin-block: 14px;
+}
+
+.passwordForm input,
+.passwordForm button {
+  border: 1px solid var(--card-line);
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 16px;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.passwordForm button {
+  background: var(--accent-deep);
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.syncIssue {
+  width: min(100%, 760px);
+  margin: 4px auto 12px;
+  font-size: 14px;
+  color: var(--accent-deep);
+}
+
+.heroMain {
+  position: relative;
+}
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  position: absolute;
+  inset: -12px 0 auto auto;
+  z-index: 1;
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+}
+
+.account svg {
+  width: 18px;
+  height: 18px;
+}
+.account:hover {
+  color: var(--accent-deep);
+}
+.version {
+  margin-left: auto;
+}
+
+@media (max-width: 1023px) {
+  .heroMain .account ~ :global(.hero-mascot) {
+    padding-top: 22px;
+  }
+}

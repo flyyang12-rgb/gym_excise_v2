@@ -18,7 +18,7 @@ import type {
   UserProfileState,
 } from "@/types/fitness";
 
-export const APP_VERSION = "2.0.0";
+export const APP_VERSION = "2.1.0";
 export const DEFAULT_TRAIN_DAYS_PER_WEEK: Frequency = 4;
 
 export const defaultState: UserProfileState = {

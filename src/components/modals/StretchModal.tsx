@@ -333,7 +333,7 @@ export default function StretchModal({
               onNutrition();
             }}
           >
-            练后这样吃 →
+            记录吃了什么 →
           </button>
         )}
         <footer className="stretch-modal-footer">

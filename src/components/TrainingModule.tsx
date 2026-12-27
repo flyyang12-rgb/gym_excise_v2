@@ -49,6 +49,7 @@ interface TrainingModuleProps {
   record: RecordProps;
   weeklyCompletedCount: number;
   onNutrition: () => void;
+  onOpenAccount?: () => void;
   onTimerChange: (active: boolean) => void;
   active: boolean;
   mounted: boolean;
@@ -101,6 +102,7 @@ export default function TrainingModule({
   record,
   weeklyCompletedCount,
   onNutrition,
+  onOpenAccount,
   onTimerChange,
   active,
   mounted,
@@ -537,34 +539,38 @@ export default function TrainingModule({
       hidden={!active}
     >
       <header className="hero">
-        <span id="versionBadge" className="version-badge" title={versionTitle}>
-          {`v${APP_VERSION}`}
-        </span>
-        <div className="hero-main">
+        {!onOpenAccount && (
+          <span id="versionBadge" className="version-badge" title={versionTitle}>
+            {`v${APP_VERSION}`}
+          </span>
+        )}
+        <div className={"hero-main " + ui.heroMain}>
+          {onOpenAccount && (
+            <button type="button" className={ui.account} onClick={onOpenAccount} title={versionTitle}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21v-1a8 6 0 0 1 16 0v1" />
+              </svg>
+              账号
+            </button>
+          )}
           <div className="hero-copy">
             <p className="eyebrow" id="heroGoalLabel">
               {`晚间训练 · ${goalInfo.label}`}
             </p>
             <h1>健身小助手</h1>
             <p className="hero-motto">
-              <span>本周已练 {weeklyCompletedCount} 次 · </span>
-              <span>
-                {activeWorkout?.type === "train"
-                  ? workoutComplete
-                    ? "练了就算数"
-                    : "接着练"
-                  : "轻松恢复"}
-              </span>
-              {exercise && <span> · {exercise.name}</span>}
+              <span>本周已练 {weeklyCompletedCount} 次</span>
+              {activeWorkout?.type === "train" && workoutComplete
+                ? <span> · 本次已完成</span>
+                : exercise && <span> · {exercise.name}</span>}
             </p>
             <div className="hero-current" aria-label="选中的训练计划">
               <strong id="heroWorkoutTitle">
-                {activeWorkout
-                  ? `${activeWorkout.day} · ${activeWorkout.title}`
-                  : "正在载入计划"}
+                {activeWorkout?.title || "正在载入计划"}
               </strong>
               <span id="heroWorkoutDuration">
-                {activeWorkout?.duration || ""}
+                {activeWorkout && [activeWorkout.day, activeWorkout.duration].filter(Boolean).join(" · ")}
               </span>
             </div>
           </div>
@@ -1438,7 +1444,7 @@ export default function TrainingModule({
           </div>
         </section>
         <button className={ui.link} type="button" onClick={onNutrition}>
-          练后这样吃 →
+          记录吃了什么 →
         </button>
       </main>
     </section>

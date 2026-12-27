@@ -1,6 +1,6 @@
 export type GoalKey = "muscleGain" | "fatLoss";
 export type Frequency = 3 | 4 | 5;
-export type ModuleKey = "training" | "equipment" | "stretch" | "nutrition";
+export type ModuleKey = "training" | "equipment" | "stretch" | "nutrition" | "ledger";
 export type GuideTabKey = "steps" | "breathing" | "mistakes" | "alternative";
 
 export type EquipmentKey =

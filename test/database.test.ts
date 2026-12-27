@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { empty } from "../src/lib/storage";
+import { changeMeals } from "../src/lib/meals";
 
 test("建表可重复执行，用户快照隔离，过期版本不能覆盖", async () => {
   const pg = new PGlite();
@@ -66,6 +67,7 @@ test("建表可重复执行，用户快照隔离，过期版本不能覆盖", as
       "workout_logs",
       "training_notes",
       "nutrition_logs",
+      "ledger_logs",
       "plan_overrides",
       "workout_sessions",
       "daily_checkins",
@@ -90,7 +92,14 @@ test("建表可重复执行，用户快照隔离，过期版本不能覆盖", as
       ),
       /row-level security/,
     );
-    const { checkins, ...legacy } = empty;
+    await assert.rejects(
+      pg.query(
+        "insert into public.ledger_logs(user_id,payload) values($1,'[]')",
+        [first],
+      ),
+      /row-level security/,
+    );
+    const { checkins, ledger, ...legacy } = empty;
     assert.deepEqual(await save(0, legacy), { result: { revision: 1 } });
     assert.deepEqual(await read(), { result: { revision: 1, data: empty } });
     await save(1, data);
@@ -109,8 +118,51 @@ test("建表可重复执行，用户快照隔离，过期版本不能覆盖", as
     assert.deepEqual(await read(), { result: { revision: 3, data: revised } });
     await save(3, empty);
     assert.deepEqual(await records(), []);
+    const food = { id: "food", date: day, food: "番茄鸡蛋面" };
+    const withMeal = changeMeals(empty, food, "add", updatedAt);
+    assert.deepEqual(await save(4, withMeal), { result: { revision: 5 } });
+    assert.deepEqual(await read(), { result: { revision: 5, data: withMeal } });
+    assert.deepEqual(await records(), [
+      { day, training_done: false, nutrition_done: true },
+    ]);
+    const receipt = {
+      id: "bus",
+      date: day,
+      type: "expense",
+      note: "公交车",
+      amountFen: 200,
+    };
+    const both = { ...withMeal, ledger: [receipt] };
+    await save(5, both);
+    await assert.rejects(save(6, { ...empty, ledger: {} }));
+    assert.deepEqual(await save(5, empty), { result: { conflict: true } });
+    assert.deepEqual(await read(), { result: { revision: 6, data: both } });
+    const { ledger: omitted, ...older } = changeMeals(
+      withMeal,
+      food,
+      "delete",
+      updatedAt,
+    );
+    await save(6, older);
+    assert.deepEqual(await read(), {
+      result: { revision: 7, data: { ...older, ledger: [receipt] } },
+    });
+    assert.deepEqual(await records(), []);
     await pg.exec(`set app.uid='${second}'`);
     assert.equal((await records()).length, 2);
+    assert.deepEqual(
+      (await pg.query("select payload from public.ledger_logs")).rows,
+      [{ payload: [] }],
+    );
+    await pg.exec(`set app.uid='${first}'`);
+    await save(7, empty);
+    assert.deepEqual(await read(), { result: { revision: 8, data: empty } });
+    await pg.exec("reset role;set role anon");
+    await assert.rejects(read(), /permission denied/);
+    await assert.rejects(
+      pg.query("select * from public.ledger_logs"),
+      /permission denied/,
+    );
   } finally {
     await pg.close();
   }

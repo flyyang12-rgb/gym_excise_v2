@@ -1,123 +1,88 @@
-.guide,
-.logs {
-  padding: clamp(16px, 4vw, 28px);
-  border-radius: var(--radius-xl);
-  color: var(--ink);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.guide {
-  background: var(--hero-bg);
-}
-
-.logs {
-  background: var(--surface, #ffffff);
-  border: 1px solid var(--card-line);
-  margin-top: 16px;
-}
-
-.guide p,
-.logs p {
-  font-size: 14px;
-  margin: 6px 0;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.times {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.times article {
-  background: var(--bg);
-  border: 1px solid var(--card-line);
-  border-radius: 14px;
-  padding: 16px;
-}
-
-.times small {
-  font-weight: 700;
-  color: var(--accent-deep);
-}
-
-.logsHead {
+.head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: -6px;
+  margin-bottom: 18px;
 }
 
-.logsHead h3 {
-  margin: 0;
+.bowl {
+  flex: 0 0 auto;
+  width: clamp(88px, 27%, 148px);
+  transform: rotate(4deg);
 }
 
-.dateSelect {
-  font: inherit;
-  font-size: 14px;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--card-line);
-  border-radius: 10px;
-  padding: 6px 10px;
-  min-height: 36px;
-}
-
-.checkin {
-  margin-top: 12px;
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--card-line);
-  border-radius: 12px;
-  background: var(--bg);
-  color: var(--accent-deep);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.checkin[aria-pressed="true"] {
-  background: var(--accent-deep);
-  color: var(--surface, #ffffff);
-  border-color: var(--accent-deep);
-}
-
-.list {
+.inputRow {
   display: flex;
-  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
-  margin-top: 12px;
 }
 
-.itemButton {
-  width: 100%;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  text-align: left;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--card-line);
-  background: var(--bg);
+.week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 20px;
+  gap: clamp(1px, 0.6vw, 6px);
+}
+
+.week button {
+  min-height: 72px;
+  border: 0;
+  background: transparent;
   color: var(--ink);
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
+  border-radius: 14px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 8px 0;
+  gap: 3px;
+  line-height: 1.4;
 }
 
-.itemButton strong {
+.week span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--quiet);
+}
+
+.week strong {
+  font-size: 18px;
   font-weight: 600;
 }
 
-.itemMeta {
-  color: var(--muted);
-  font-size: 13px;
-  flex-shrink: 0;
+.week i {
+  background: transparent;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+
+.week i[data-logged="true"] {
+  background: var(--accent-solid);
+}
+
+.week button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.week [aria-pressed="true"] span {
+  color: inherit;
+}
+
+.week [aria-pressed="true"] i[data-logged="true"] {
+  background: var(--accent-soft);
+}
+
+@media (hover: hover) {
+  .week button[aria-pressed="false"]:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
+}
+
+@media (max-width: 359px) {
+  .bowl {
+    width: 76px;
+  }
 }

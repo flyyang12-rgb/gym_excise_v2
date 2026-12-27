@@ -5,7 +5,9 @@ import { recentCheckins } from "@/lib/checkins";
 import type { Backup } from "@/lib/storage";
 import styles from "./CheckinCalendar.module.css";
 
-type Props = Pick<Backup, "checkins" | "progress"> & { today: string };
+type Props = Pick<Backup, "checkins" | "progress" | "nutrition"> & {
+  today: string;
+};
 
 function detail({
   day,
@@ -18,12 +20,18 @@ function detail({
   return day.slice(5).replace("-", "/") + " · " + (status || "休息");
 }
 
-export default function CheckinCalendar({ today, checkins, progress }: Props) {
+export default function CheckinCalendar({
+  today,
+  checkins,
+  progress,
+  nutrition,
+}: Props) {
   const [selected, select] = useState("");
   const { days, trainingDays, nutritionDays } = recentCheckins(
     today,
     checkins,
     progress,
+    nutrition,
   );
   const current = days.find((d) => d.day === selected);
   return (

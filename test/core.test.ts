@@ -10,7 +10,7 @@ import {
 } from "../src/lib/workout-utils";
 import { getExerciseGuide } from "../src/data/exercise-guides";
 import { ids, optionsFor } from "../src/data/exercise-swaps";
-import { mealGuide } from "../src/data/nutrition-guide";
+import { changeMeals } from "../src/lib/meals";
 import {
   corruptBackupKey,
   empty,
@@ -108,19 +108,6 @@ test("按组重量回显隔离日期和动作，单数字优先", () => {
     30,
   );
 });
-test("四种饮食场景均有两个时段和即买搭配", () => {
-  const scenes = new Set();
-  for (const goal of ["muscleGain", "fatLoss"] as const)
-    for (const train of [true, false]) {
-      const guide = mealGuide(goal, train);
-      scenes.add(JSON.stringify(guide));
-      assert.equal(guide.length, 2);
-      for (const slot of guide)
-        assert.ok(slot.options.length >= 2 && slot.options.length <= 3);
-      assert.equal(guide[1].title.includes("练后"), train);
-    }
-  assert.equal(scenes.size, 4);
-});
 const meal: Meal = {
   date: monday,
   id: "meal",
@@ -139,6 +126,84 @@ const backup = {
   progress: { [monday]: { [plan[0].id]: checks(0) } },
   overrides: { [monday]: { "push.bench-press": "chest-press" } },
 };
+test("一句话记录与旧餐次共存，改名不丢附加数据，旧版手动打卡独立保留", () => {
+  const time = now.toISOString();
+  const food = { id: "light", date: monday, food: "豆浆和鸡蛋" };
+  const legacy = { ...meal, portion: "1 杯", protein: 8, calories: 128 };
+  const data = {
+    ...backup,
+    nutrition: [legacy],
+    checkins: {
+      [monday]: { training: true, nutrition: true, updatedAt: time },
+    },
+  };
+  const added = changeMeals(data, food, "add", time);
+  assert.deepEqual(parseBackup(JSON.parse(JSON.stringify(added))).nutrition, [
+    food,
+    legacy,
+  ]);
+  const edited = changeMeals(
+    added,
+    { ...legacy, food: "热牛奶" },
+    "edit",
+    time,
+  );
+  assert.deepEqual(edited.nutrition[1], { ...legacy, food: "热牛奶" });
+  const cleared = changeMeals(
+    changeMeals(edited, food, "delete", time),
+    legacy,
+    "delete",
+    time,
+  );
+  assert.deepEqual(cleared.checkins, data.checkins);
+  assert.throws(() => changeMeals(added, food, "add", time));
+  for (const patch of [
+    { food: " " },
+    { food: "牛".repeat(121) },
+    { date: "2025-02-29" },
+    { meal: "dinner" },
+    { amount: 10 },
+  ])
+    assert.throws(() =>
+      parseBackup({ ...empty, nutrition: [{ ...food, ...patch }] }),
+    );
+});
+test("合并后重算饮食打卡，两端分别删一条、同时新增，均不影响训练", () => {
+  const time = now.toISOString();
+  const first = { id: "a", date: monday, food: "茶" };
+  const other = { id: "b", date: monday, food: "面" };
+  const trained = {
+    ...empty,
+    checkins: setCheckin({}, monday, "training", true, time),
+  };
+  const a = changeMeals(trained, first, "add", time);
+  const b = changeMeals(trained, other, "add", time);
+  const both = merge(trained, a, b);
+  assert.equal(both.checkins[monday].nutrition, true);
+  assert.equal(both.nutrition.length, 2);
+  const left = changeMeals(both, first, "delete", time);
+  const right = changeMeals(both, other, "delete", time);
+  assert.equal(left.checkins[monday].nutrition, true);
+  const removed = merge(both, left, right);
+  assert.deepEqual(removed.nutrition, []);
+  assert.equal(removed.checkins[monday].nutrition, false);
+  assert.equal(removed.checkins[monday].training, true);
+  assert.equal(left.checkins[monday].nutrition, true);
+  assert.deepEqual(merge(removed, removed, removed), removed);
+  const replaced = merge(a, changeMeals(a, first, "delete", time), both);
+  assert.deepEqual(replaced.nutrition, [other]);
+  assert.equal(replaced.checkins[monday].nutrition, true);
+  assert.throws(
+    () =>
+      merge(
+        a,
+        changeMeals(a, first, "delete", time),
+        changeMeals(a, { ...first, food: "牛奶" }, "edit", time),
+      ),
+    Conflict,
+  );
+  assert.equal(recentCheckins(monday, {}, {}, [first]).nutritionDays, 1);
+});
 test("备份往返及旧格式迁移，拒绝错误结构与值", () => {
   const { checkins, ...legacy } = backup;
   assert.deepEqual(parseBackup(legacy).checkins, {});

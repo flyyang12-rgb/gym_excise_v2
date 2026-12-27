@@ -1,4 +1,4 @@
-import type { Backup } from "./storage";
+import type { Backup, Meal } from "./storage";
 import { completedThisWeek, weekProgress, todayKey } from "./workout-utils";
 
 export function hasExercise(progress: Backup["progress"], day: string) {
@@ -34,13 +34,15 @@ export function recentCheckins(
   today: string,
   checkins: Backup["checkins"],
   progress: Backup["progress"],
+  meals: Meal[] = [],
 ) {
+  const mealDays = new Set(meals.map((meal) => meal.date));
   const days = Array.from({ length: 28 }, (_, index) => {
     const local = new Date(today + "T12:00:00");
     local.setDate(local.getDate() + index - 27);
     const day = todayKey(local);
     const training = checkins[day]?.training ?? hasExercise(progress, day);
-    const nutrition = !!checkins[day]?.nutrition;
+    const nutrition = mealDays.has(day) || !!checkins[day]?.nutrition;
     return { day, training, nutrition };
   });
   return {
