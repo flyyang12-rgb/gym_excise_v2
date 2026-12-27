@@ -255,7 +255,7 @@ export default function EquipmentModule({
       </div>
 
       <section
-        className={`equipment-panel ${sub.compactCard}`}
+        className={`equipment-panel ${sub.flatStage}`}
         hidden={view !== "guide"}
       >
         <div className={sub.chipStrip} role="group" aria-label="选择器械">

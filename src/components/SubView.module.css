@@ -3,8 +3,8 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 10px;
+  margin-bottom: 14px;
   min-width: 0;
   max-width: 100%;
 }
@@ -14,8 +14,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  background: var(--surface);
-  border: 1px solid var(--card-line);
+  background: #efeae1;
+  border: 0;
   border-radius: 14px;
   flex: 1 1 220px;
   max-width: 320px;
@@ -41,11 +41,10 @@
 
 .chipStrip {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 2px 0 10px;
-  margin-bottom: 4px;
+  padding: 2px 0 12px;
   min-width: 0;
   max-width: 100%;
 }
@@ -56,12 +55,12 @@
 
 .chipStrip button {
   flex: 0 0 auto;
-  min-height: 38px;
-  padding: 6px 14px;
-  border: 1px solid var(--card-line);
+  min-height: 40px;
+  padding: 6px 15px;
+  border: 0;
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
+  background: #efeae1;
+  color: var(--ink);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -69,7 +68,6 @@
 }
 
 .chipStrip button[aria-pressed="true"] {
-  border-color: var(--ink);
   background: var(--ink);
   color: var(--on-ink);
 }
@@ -80,9 +78,9 @@
   position: relative;
   min-height: 44px;
   padding: 8px 28px 8px 14px;
-  border: 1px solid var(--card-line);
+  border: 0;
   border-radius: 12px;
-  background: var(--surface);
+  background: #efeae1;
   color: var(--ink);
   font-size: 14px;
   font-weight: 700;
@@ -93,7 +91,7 @@
 .daySelect::after {
   content: "";
   position: absolute;
-  right: 10px;
+  right: 11px;
   width: 6px;
   height: 6px;
   border: solid currentColor;
@@ -123,53 +121,23 @@
   outline-offset: 2px;
 }
 
-.compactCard {
+/* 去套娃外框：直接由内部器械/拉伸白卡承接视觉主角 */
+.flatStage {
   min-width: 0;
   max-width: 100%;
-  padding: 16px;
-  border: 1px solid var(--card-line);
-  border-radius: 18px;
-  background: var(--surface);
-}
-
-.compactNote {
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.compactFlow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 10px;
   padding: 0;
-  list-style: none;
-}
-
-.compactFlow li {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: var(--green-soft);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.compactFlow strong {
-  color: var(--green);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .accountPanel {
   min-width: 0;
   max-width: 100%;
-  padding: 16px;
+  padding: 18px;
   border: 1px solid var(--card-line);
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--surface);
 }
 
@@ -178,9 +146,8 @@
     max-width: none;
   }
 
-  .compactCard,
   .accountPanel {
-    padding: 14px 12px;
-    border-radius: 16px;
+    padding: 16px;
+    border-radius: 18px;
   }
 }

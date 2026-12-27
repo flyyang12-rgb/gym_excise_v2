@@ -301,7 +301,7 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
 
   // 滚动检测“返回顶部”按钮可见性
   useEffect(() => {
-    const updateScroll = () => setShowBackToTop(window.scrollY > 360);
+    const updateScroll = () => setShowBackToTop(window.scrollY > 560);
     updateScroll();
     window.addEventListener("scroll", updateScroll, { passive: true });
     return () => window.removeEventListener("scroll", updateScroll);
@@ -525,7 +525,6 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
           progressStore={weekly}
           weeklyCompletedCount={count}
           key={revision}
-          onNutrition={openNutrition}
           onOpenAccount={account ? openAccount : undefined}
           onTimerChange={onTimerChange}
           mediaEnabled={mediaEnabled}
@@ -537,14 +536,6 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
           onToggleExerciseComplete={handleToggleExerciseComplete}
           onCompleteWorkout={handleCompleteWorkout}
           onOpenTutorial={() => setTutorialOpen(true)}
-          onOpenStretchModal={() =>
-            activeWorkout &&
-            setStretchModalState({
-              open: true,
-              automatic: false,
-              workout: activeWorkout,
-            })
-          }
           onJumpToEquipment={handleJumpToEquipment}
         />
 

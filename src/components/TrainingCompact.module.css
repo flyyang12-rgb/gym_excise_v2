@@ -2,22 +2,22 @@
   width: min(100%, 900px);
   margin-inline: auto;
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
 
 .topCard {
   background: var(--hero-bg);
-  border-radius: 20px;
-  padding: 16px 18px;
+  border-radius: 22px;
+  padding: 20px 18px;
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
 .heroTop {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .eyebrow {
@@ -34,9 +34,9 @@
   gap: 5px;
   min-height: 38px;
   padding: 6px 12px;
-  border: 1px solid rgba(43, 38, 34, 0.14);
+  border: 1px solid rgba(43, 38, 34, 0.12);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.65);
   color: var(--ink);
   font-size: 14px;
   font-weight: 700;
@@ -52,7 +52,7 @@
 
 .versionTag {
   font-size: 13px;
-  color: rgba(43, 38, 34, 0.62);
+  color: rgba(43, 38, 34, 0.6);
   font-weight: 600;
 }
 
@@ -60,19 +60,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 108px;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
 .heroCopy {
   min-width: 0;
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 
 .heroCopy h1 {
   margin: 0;
   font-size: clamp(26px, 6.8vw, 34px);
-  line-height: 1.18;
+  line-height: 1.2;
   font-weight: 800;
   color: var(--ink);
   letter-spacing: -0.02em;
@@ -93,8 +93,8 @@
 }
 
 .checkinBtn {
-  min-height: 42px;
-  padding: 8px 18px;
+  min-height: 44px;
+  padding: 8px 20px;
   border: 0;
   border-radius: 12px;
   background: var(--accent-solid);
@@ -120,13 +120,12 @@
   width: 104px;
 }
 
+/* 去掉外层套娃白框，只用细分隔线留出呼吸感 */
 .planBox {
   display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid rgba(43, 38, 34, 0.1);
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.55);
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(43, 38, 34, 0.1);
 }
 
 .controlRow {
@@ -134,7 +133,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .seg {
@@ -147,7 +146,7 @@
 
 .seg button {
   min-height: 38px;
-  padding: 6px 14px;
+  padding: 6px 15px;
   border: 0;
   border-radius: 9px;
   background: transparent;
@@ -166,19 +165,19 @@
 .weekStrip {
   display: grid;
   grid-template-columns: repeat(var(--day-count, 5), minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .dayBtn {
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: 2px;
-  min-height: 54px;
-  padding: 6px 2px;
-  border: 1px solid rgba(43, 38, 34, 0.14);
+  gap: 3px;
+  min-height: 56px;
+  padding: 7px 2px;
+  border: 0;
   border-radius: 12px;
-  background: #ffffff;
+  background: rgba(255, 255, 255, 0.78);
   color: var(--ink);
   cursor: pointer;
   line-height: 1.25;
@@ -186,7 +185,7 @@
 
 .dayBtn span {
   font-size: 12px;
-  color: rgba(43, 38, 34, 0.62);
+  color: rgba(43, 38, 34, 0.6);
 }
 
 .dayBtn strong {
@@ -199,13 +198,11 @@
 }
 
 .dayBtn.isRecovery {
-  border-style: dashed;
-  background: rgba(255, 255, 255, 0.65);
-  color: rgba(43, 38, 34, 0.72);
+  background: rgba(255, 255, 255, 0.45);
+  color: rgba(43, 38, 34, 0.7);
 }
 
 .dayBtn.isDone:not(.isCurrent) {
-  border-color: rgba(47, 143, 99, 0.35);
   background: var(--green-soft);
   color: var(--green);
 }
@@ -215,7 +212,6 @@
 }
 
 .dayBtn.isCurrent {
-  border-color: var(--ink);
   background: var(--ink);
   color: #ffffff;
 }
@@ -226,11 +222,11 @@
 
 .panel {
   border: 1px solid var(--card-line);
-  border-radius: 20px;
+  border-radius: 22px;
   background: var(--surface);
-  padding: 18px;
+  padding: 20px 18px;
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
 
 .stepBar {
@@ -248,9 +244,9 @@
 
 .dots button {
   min-height: 42px;
-  border: 1px solid var(--card-line);
+  border: 0;
   border-radius: 12px;
-  background: var(--surface);
+  background: #f4f2ec;
   color: var(--muted);
   font-size: 15px;
   font-weight: 700;
@@ -258,13 +254,11 @@
 }
 
 .dots button.isActive {
-  border-color: var(--ink);
   background: var(--ink);
   color: #ffffff;
 }
 
 .dots button.isDone:not(.isActive) {
-  border-color: transparent;
   background: var(--green-soft);
   color: var(--green);
 }
@@ -281,13 +275,14 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
+  margin-top: 18px;
 }
 
 .exTitle {
   min-width: 0;
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 
 .exTitle strong {
@@ -307,16 +302,16 @@
 .exActions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-shrink: 0;
 }
 
 .tutorialBtn {
   min-height: 44px;
   padding: 8px 14px;
-  border: 1px solid var(--card-line);
+  border: 0;
   border-radius: 12px;
-  background: var(--surface);
+  background: #f4f2ec;
   color: var(--ink);
   font-size: 14px;
   font-weight: 700;
@@ -329,7 +324,7 @@
   align-items: center;
   gap: 7px;
   min-height: 44px;
-  padding: 8px 15px;
+  padding: 8px 16px;
   border-radius: 12px;
   background: var(--ink);
   color: #ffffff;
@@ -353,19 +348,19 @@
 .cueCard {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px;
-  border-radius: 14px;
+  gap: 16px;
+  margin-top: 18px;
+  padding: 14px;
+  border-radius: 16px;
   background: #faf8f4;
-  border: 1px solid var(--card-line);
 }
 
 .thumbBtn {
   flex-shrink: 0;
-  width: 112px;
-  height: 112px;
-  padding: 4px;
-  border: 1px solid var(--card-line);
+  width: 108px;
+  height: 108px;
+  padding: 6px;
+  border: 0;
   border-radius: 12px;
   background: #ffffff;
   cursor: pointer;
@@ -383,14 +378,14 @@
   min-width: 0;
   flex: 1;
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 
 .cueText {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--ink);
 }
 
@@ -404,14 +399,18 @@
 }
 
 .equipJump {
-  padding: 5px 11px;
-  border: 1px solid var(--card-line);
-  border-radius: 10px;
-  background: #ffffff;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
   color: var(--accent-deep);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.guideBlock {
+  margin-top: 18px;
 }
 
 .guideTabs {
@@ -443,9 +442,9 @@
 
 .guideBody {
   font-size: 15px;
-  line-height: 1.7;
+  line-height: 1.8;
   color: var(--ink);
-  padding: 4px 2px 0;
+  padding: 12px 4px 0;
 }
 
 .guideBody ol,
@@ -455,7 +454,7 @@
 }
 
 .guideBody li + li {
-  margin-top: 6px;
+  margin-top: 10px;
 }
 
 .guideBody p {
@@ -465,14 +464,15 @@
 .navRow {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
+  margin-top: 22px;
 }
 
 .navBtn {
-  min-height: 46px;
-  border: 1px solid var(--card-line);
+  min-height: 48px;
+  border: 0;
   border-radius: 12px;
-  background: var(--surface);
+  background: #f4f2ec;
   color: var(--ink);
   font-size: 15px;
   font-weight: 700;
@@ -484,32 +484,13 @@
   cursor: default;
 }
 
-.footerLinks {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--card-line);
-}
-
-.textLink {
-  border: 0;
-  background: transparent;
-  padding: 6px 2px;
-  color: var(--accent-deep);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
 @media (min-width: 720px) {
   .heroBody {
-    grid-template-columns: minmax(0, 1fr) 120px;
+    grid-template-columns: minmax(0, 1fr) 124px;
   }
 
   .mascotWrap :global(.hero-mascot-sprite) {
-    width: 116px;
+    width: 118px;
   }
 
   .thumbBtn {
@@ -520,25 +501,31 @@
 
 @media (min-width: 820px) {
   .topCard {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 390px);
     align-items: center;
-    gap: 10px 18px;
+    gap: 12px 24px;
   }
 
   .heroTop {
     grid-column: 1 / -1;
   }
+
+  .planBox {
+    padding-top: 0;
+    padding-left: 22px;
+    border-top: 0;
+    border-left: 1px solid rgba(43, 38, 34, 0.1);
+  }
 }
 
 @media (max-width: 480px) {
   .topCard {
-    padding: 16px 14px;
-    gap: 12px;
+    padding: 18px 16px;
+    gap: 16px;
   }
 
   .panel {
-    padding: 16px 14px;
-    gap: 12px;
+    padding: 18px 16px;
   }
 
   .exHead {
@@ -547,11 +534,6 @@
 
   .exActions {
     margin-left: auto;
-  }
-
-  .thumbBtn {
-    width: 104px;
-    height: 104px;
   }
 }
 

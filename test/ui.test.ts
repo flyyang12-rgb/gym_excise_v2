@@ -696,8 +696,16 @@ test("记录页记住上次子页、训练与拉伸入口固定进饮食、器�
       "true",
     );
 
-    // 2. 训练页的「记录吃了什么 →」覆盖上次停留的记账，直接进饮食
+    // 2. 训练页不再展示底部「练后拉伸 / 记录吃了什么」跳转栏；练后拉伸弹窗末页仍固定进饮食
     await click("[data-module-target=training]");
+    assert.equal(document.querySelector("#stretchOpenButton"), null);
+    assert.equal(document.body.textContent?.includes("记录吃了什么"), false);
+    await click("#checkinButton");
+    const nextStretch = () =>
+      document.querySelector<HTMLButtonElement>("#stretchNext");
+    while (nextStretch() && !nextStretch()!.hasAttribute("hidden")) {
+      await click("#stretchNext");
+    }
     await button("记录吃了什么 →");
     assert.equal(
       document

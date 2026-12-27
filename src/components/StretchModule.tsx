@@ -94,7 +94,7 @@ export default function StretchModule({
       </div>
 
       <section
-        className={`stretch-page ${sub.compactCard}`}
+        className={`stretch-page ${sub.flatStage}`}
         aria-label="热身与拉伸内容"
       >
         {isRecovery ? (

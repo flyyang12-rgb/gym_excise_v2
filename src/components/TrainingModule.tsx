@@ -43,7 +43,6 @@ interface CardioTimerState {
 
 interface TrainingModuleProps {
   weeklyCompletedCount: number;
-  onNutrition: () => void;
   onOpenAccount?: () => void;
   onTimerChange: (active: boolean) => void;
   active: boolean;
@@ -68,7 +67,6 @@ interface TrainingModuleProps {
   ) => { startRestNextIndex: number | null; advanceToIndex: number | null };
   onCompleteWorkout: (workout: PlanWorkout) => void;
   onOpenTutorial: () => void;
-  onOpenStretchModal: () => void;
   onJumpToEquipment: (equipment: EquipmentKey) => void;
 }
 
@@ -97,7 +95,6 @@ function shortDayLabel(item: PlanWorkout) {
 
 export default function TrainingModule({
   weeklyCompletedCount,
-  onNutrition,
   onOpenAccount,
   onTimerChange,
   active,
@@ -117,7 +114,6 @@ export default function TrainingModule({
   onToggleExerciseComplete,
   onCompleteWorkout,
   onOpenTutorial,
-  onOpenStretchModal,
   onJumpToEquipment,
 }: TrainingModuleProps) {
   const [activeGuideTab, setActiveGuideTab] = useState<GuideTabKey>("steps");
@@ -655,7 +651,7 @@ export default function TrainingModule({
                 </span>
               </div>
 
-              <div className={s.exHead} style={{ marginTop: 14 }}>
+              <div className={s.exHead}>
                 <div className={s.exTitle}>
                   <strong>{exercise.name}</strong>
                   <span className={s.exSets}>{exercise.sets}</span>
@@ -706,7 +702,7 @@ export default function TrainingModule({
                 </div>
               </div>
 
-              <div className={s.cueCard} style={{ marginTop: 14 }}>
+              <div className={s.cueCard}>
                 {guide.media && mediaFailedKey !== guide.media.src && (
                   <button
                     type="button"
@@ -747,7 +743,7 @@ export default function TrainingModule({
                 </div>
               </div>
 
-              <div style={{ marginTop: 14 }}>
+              <div className={s.guideBlock}>
                 <div
                   className={s.guideTabs}
                   role="tablist"
@@ -796,7 +792,6 @@ export default function TrainingModule({
                   className={s.guideBody}
                   role="tabpanel"
                   tabIndex={0}
-                  style={{ marginTop: 10 }}
                 >
                   {activeGuideTab === "steps" && (
                     <ol>
@@ -934,7 +929,7 @@ export default function TrainingModule({
                 </div>
               )}
 
-              <div className={s.navRow} style={{ marginTop: 16 }}>
+              <div className={s.navRow}>
                 <button
                   type="button"
                   className={s.navBtn}
@@ -963,24 +958,6 @@ export default function TrainingModule({
               </div>
             </div>
           )}
-
-          <div className={s.footerLinks}>
-            <button
-              id="stretchOpenButton"
-              className={s.textLink}
-              type="button"
-              onClick={onOpenStretchModal}
-            >
-              练后拉伸
-            </button>
-            <button
-              className={s.textLink}
-              type="button"
-              onClick={onNutrition}
-            >
-              记录吃了什么 →
-            </button>
-          </div>
         </main>
       </div>
     </section>
