@@ -2,15 +2,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  margin-top: -6px;
-  margin-bottom: 18px;
-}
-
-.bowl {
-  flex: 0 0 auto;
-  width: clamp(88px, 27%, 148px);
-  transform: rotate(4deg);
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .inputRow {
@@ -22,32 +15,32 @@
 .week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  margin-top: 20px;
-  gap: clamp(1px, 0.6vw, 6px);
+  margin-top: 10px;
+  gap: clamp(2px, 0.8vw, 6px);
 }
 
 .week button {
-  min-height: 72px;
+  min-height: 52px;
   border: 0;
   background: transparent;
   color: var(--ink);
-  border-radius: 14px;
+  border-radius: 12px;
   display: grid;
   justify-items: center;
   align-content: center;
-  padding: 8px 0;
-  gap: 3px;
-  line-height: 1.4;
+  padding: 5px 0;
+  gap: 1px;
+  line-height: 1.25;
 }
 
 .week span {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--quiet);
 }
 
 .week strong {
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -78,11 +71,5 @@
 @media (hover: hover) {
   .week button[aria-pressed="false"]:hover:not(:disabled) {
     background: var(--accent-soft);
-  }
-}
-
-@media (max-width: 359px) {
-  .bowl {
-    width: 76px;
   }
 }

@@ -94,7 +94,7 @@ export function EditActions({
         <button
           type="button"
           disabled={disabled}
-          className={styles.primary}
+          className={styles.danger}
           onClick={onDelete}
         >
           确认删除

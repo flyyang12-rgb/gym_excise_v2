@@ -1,6 +1,8 @@
 export type GoalKey = "muscleGain" | "fatLoss";
 export type Frequency = 3 | 4 | 5;
 export type ModuleKey = "training" | "equipment" | "stretch" | "nutrition" | "ledger";
+export type TabKey = "training" | "equipment" | "stretch" | "journal";
+export type EquipmentView = "guide" | "account";
 export type GuideTabKey = "steps" | "breathing" | "mistakes" | "alternative";
 
 export type EquipmentKey =
@@ -160,18 +162,4 @@ export interface BmiInfo {
   bmi: string;
   label: string;
   status: string;
-}
-
-export interface AiCoachAnswer {
-  title: string;
-  lead: string;
-  steps: string[];
-  warning: string;
-}
-
-export interface AiChatEntry {
-  id: string;
-  role: "user" | "assistant";
-  text?: string;
-  answer?: AiCoachAnswer;
 }

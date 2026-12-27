@@ -3,17 +3,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { equipmentLibrary } from "@/data/plan-data";
 import { formatNoteDate } from "@/lib/workout-utils";
-import type { EquipmentKey, GoalKey, TrainingNote } from "@/types/fitness";
+import type {
+  EquipmentKey,
+  EquipmentView,
+  GoalKey,
+  TrainingNote,
+} from "@/types/fitness";
+import sub from "./SubView.module.css";
 
 interface EquipmentModuleProps {
   overview: React.ReactNode;
   tools: React.ReactNode;
   active: boolean;
+  view: EquipmentView;
+  onViewChange: (view: EquipmentView) => void;
   goal: GoalKey;
   notes: TrainingNote[];
   jumpRequest: { key: EquipmentKey; nonce: number } | null;
   onAddNote: (text: string) => void;
-  onOpenAi: () => void;
   onOpenBmi: () => void;
 }
 
@@ -21,11 +28,12 @@ export default function EquipmentModule({
   overview,
   tools,
   active,
+  view,
+  onViewChange,
   goal,
   notes,
   jumpRequest,
   onAddNote,
-  onOpenAi,
   onOpenBmi,
 }: EquipmentModuleProps) {
   const order = useMemo<EquipmentKey[]>(
@@ -46,6 +54,7 @@ export default function EquipmentModule({
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const noteInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const handledJumpRef = useRef<number | null>(null);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [listHeight, setListHeight] = useState<number | undefined>(undefined);
@@ -55,9 +64,11 @@ export default function EquipmentModule({
   const [noteFormOpen, setNoteFormOpen] = useState(false);
   const [noteText, setNoteText] = useState("");
 
+  const visible = active && view === "guide";
+
   const syncHeight = useCallback((index: number) => {
     const list = listRef.current;
-    if (!list) return;
+    if (!list || !list.clientWidth) return;
     const slides = list.querySelectorAll<HTMLElement>("[data-carousel-slide]");
     const height = slides[index]?.offsetHeight;
     if (height) setListHeight(height);
@@ -103,7 +114,7 @@ export default function EquipmentModule({
 
   // 页面显示 / 窗口尺寸变化时同步轮播定位与高度
   useEffect(() => {
-    if (!active) return;
+    if (!visible) return;
     const syncLayout = () => {
       const list = listRef.current;
       if (!list || !list.clientWidth) return;
@@ -115,41 +126,37 @@ export default function EquipmentModule({
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", syncLayout);
     };
-  }, [active, activeIndex, goToSlide]);
+  }, [visible, activeIndex, goToSlide]);
 
-  // 从动作卡“看XX器械”跳转并高亮对应器械卡
+  // 从动作卡“看XX器械”跳转并高亮对应器械卡；实际定位完成后再消费 nonce，不重放也不丢跳转。
   useEffect(() => {
-    if (!jumpRequest) return;
+    if (!visible || !jumpRequest) return;
+    if (handledJumpRef.current === jumpRequest.nonce) return;
     const index = order.indexOf(jumpRequest.key);
     if (index < 0) return;
 
     const rafId = requestAnimationFrame(() => {
+      handledJumpRef.current = jumpRequest.nonce;
       goToSlide(index, true);
       setHighlightedKey(jumpRequest.key);
-      window.setTimeout(() => {
-        document
-          .querySelector(`#equipment-${jumpRequest.key}`)
-          ?.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-            inline: "nearest",
-          });
-      }, 80);
     });
 
-    const clearHighlight = window.setTimeout(
-      () => setHighlightedKey(null),
-      2200,
-    );
     return () => {
       cancelAnimationFrame(rafId);
-      window.clearTimeout(clearHighlight);
     };
-  }, [jumpRequest, order, goToSlide]);
+  }, [visible, jumpRequest, order, goToSlide]);
+
+  // 高亮生命周期独立管理，离开页面或超时后可靠清除。
+  useEffect(() => {
+    if (!highlightedKey) return;
+    const timer = window.setTimeout(() => setHighlightedKey(null), 2200);
+    return () => window.clearTimeout(timer);
+  }, [highlightedKey]);
 
   const handleScroll = () => {
+    if (!visible) return;
     const list = listRef.current;
-    if (!list) return;
+    if (!list || !list.clientWidth) return;
     const slides = Array.from(
       list.querySelectorAll<HTMLElement>("[data-carousel-slide]"),
     );
@@ -222,19 +229,46 @@ export default function EquipmentModule({
       aria-label="器械模块"
       hidden={!active}
     >
-      <section className="equipment-panel secondary-section">
-        <div className="section-head module-page-head">
-          <div>
-            <h2>训练器械</h2>
-          </div>
+      <div className={sub.topBar}>
+        <div
+          className={sub.seg}
+          role="group"
+          aria-label="器械页切换"
+        >
           <button
-            id="aiObserveButton"
-            className="module-action-button"
             type="button"
-            onClick={onOpenAi}
+            data-equipment-view="guide"
+            aria-pressed={view === "guide"}
+            onClick={() => onViewChange("guide")}
           >
-            AI 问答
+            器械指南
           </button>
+          <button
+            type="button"
+            data-equipment-view="account"
+            aria-pressed={view === "account"}
+            onClick={() => onViewChange("account")}
+          >
+            概览与账号
+          </button>
+        </div>
+      </div>
+
+      <section
+        className={`equipment-panel ${sub.compactCard}`}
+        hidden={view !== "guide"}
+      >
+        <div className={sub.chipStrip} role="group" aria-label="选择器械">
+          {order.map((key, index) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={index === activeIndex}
+              onClick={() => goToSlide(index)}
+            >
+              {equipmentLibrary[key].name}
+            </button>
+          ))}
         </div>
 
         <div
@@ -278,7 +312,7 @@ export default function EquipmentModule({
                   loading="lazy"
                   decoding="async"
                   onLoad={() => {
-                    if (isSlideActive) syncHeight(index);
+                    if (visible && isSlideActive) syncHeight(index);
                   }}
                 />
                 <div className="equipment-content">
@@ -347,19 +381,15 @@ export default function EquipmentModule({
         </div>
       </section>
 
-      <aside className="training-reminder" aria-label="训练提示">
-        <span>训练提示</span>
-        <p>每组做稳，组间按需休息。</p>
-      </aside>
-
+      {/* 持续挂载，仅通过 hidden 控制可见性，确保 DataTools 后台同步不中断。 */}
       <section
-        className="training-notes-panel training-notes-merged"
+        className={`training-notes-panel training-notes-merged ${sub.accountPanel}`}
         aria-labelledby="trainingNotesTitle"
+        hidden={view !== "account"}
       >
         {overview}
         <div className="training-notes-head">
           <div>
-            <p className="panel-tag">训练记录</p>
             <h3 id="trainingNotesTitle">近 5 天小记</h3>
           </div>
           <button
@@ -390,9 +420,9 @@ export default function EquipmentModule({
           <textarea
             ref={noteInputRef}
             id="noteInput"
-            rows={3}
+            rows={2}
             maxLength={120}
-            placeholder="比如：深蹲用了多少重量，完成了几组。"
+            placeholder="记一下重量、组数或感受"
             value={noteText}
             onChange={(event) => setNoteText(event.target.value)}
           />
@@ -416,9 +446,7 @@ export default function EquipmentModule({
 
         <div id="noteList" className="note-list" aria-live="polite">
           {!recentNotes.length ? (
-            <p className="note-empty">
-              还没有小记，记一下今天的重量、组数或感受。
-            </p>
+            <p className="note-empty">还没有小记</p>
           ) : (
             recentNotes.map((note) => (
               <article key={note.id} className="note-item">

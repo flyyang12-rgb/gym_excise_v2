@@ -4,7 +4,6 @@ import {
   getNearestPlanId,
   getPlanByFrequency,
   countCompletedExercises,
-  defaultState,
   weekProgress,
   completedThisWeek,
 } from "../src/lib/workout-utils";
@@ -23,14 +22,7 @@ import {
 import { recentCheckins, trainingDone, setCheckin } from "../src/lib/checkins";
 import { lastWeight } from "../src/lib/sessions";
 import { merge, Conflict, equal } from "../src/lib/sync";
-import {
-  buildContext,
-  contextSchema,
-  isUsefulAiQuestion,
-} from "../src/lib/ai-coach-shared";
-import { buildAiCoachAnswer } from "../src/lib/ai-coach-fallback";
 import { admit } from "../src/lib/http";
-import { POST } from "../src/app/api/ai-coach/route";
 const plan = getPlanByFrequency(4, "muscleGain");
 const monday = "2026-12-21",
   wednesday = "2026-12-23";
@@ -321,53 +313,7 @@ test("同步合并不同记录，识别删除和双端冲突，重复合并幂�
     Conflict,
   );
 });
-test("问题范围、医疗优先、上下文白名单与默认身体数据", () => {
-  for (const question of [
-    "练后吃什么",
-    "晚餐怎么选",
-    "外卖怎么点",
-    "需要多少碳水",
-  ])
-    assert.ok(isUsefulAiQuestion(question));
-  for (const q of ["吃啥", "天气怎么样", "练".repeat(801)])
-    assert.ok(!isUsefulAiQuestion(q));
-  assert.match(buildAiCoachAnswer("胸痛能练腿吗").lead, /急救/);
-  const ctx = buildContext(defaultState, plan[0], 0, 1, 0);
-  assert.ok(!ctx.profile.body && !ctx.nutrition);
-  const safe = contextSchema.parse({
-    ...ctx,
-    notes: "secret",
-    todayWorkout: {
-      ...ctx.todayWorkout,
-      title: "长".repeat(500),
-      exercises: Array(20).fill({ name: "a", sets: "1", junk: "secret" }),
-    },
-  });
-  assert.ok(!JSON.stringify(safe).includes("secret"));
-  assert.equal(safe.todayWorkout?.exercises.length, 6);
-  assert.equal(safe.todayWorkout?.title.length, 80);
-  assert.throws(() =>
-    contextSchema.parse({ ...ctx, profile: { goal: "other" } }),
-  );
-});
-test("AI 拒绝非同源、超大请求、错误上下文，限流可恢复", async () => {
-  const call = (body: unknown, origin = "https://local.test") =>
-    POST(
-      new Request("https://local.test/api/ai-coach", {
-        method: "POST",
-        body: JSON.stringify(body),
-        headers: { "content-type": "application/json", origin },
-      }),
-    );
-  assert.equal((await call({}, "https://different.invalid")).status, 403);
-  assert.equal((await call({ question: "吃".repeat(6000) })).status, 413);
-  assert.equal(
-    (await call({ question: "练后吃啥", context: { version: 1 } })).status,
-    400,
-  );
-  assert.equal((await call({ question: "胸痛能练吗" })).status, 200);
-  for (let i = 0; i < 7; i++) await call({});
-  assert.equal((await call({})).status, 429);
+test("滑动窗口限流每分钟最多 10 次并按时间恢复", () => {
   for (let i = 0; i < 10; i++) assert.equal(admit("test", i), true);
   assert.equal(admit("test", 11), false);
   assert.equal(admit("test", 60000), true);

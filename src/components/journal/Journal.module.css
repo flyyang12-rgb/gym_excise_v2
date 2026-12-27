@@ -1,14 +1,57 @@
+.shell {
+  width: min(100%, 720px);
+  margin-inline: auto;
+}
+
+.modeBar {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: var(--surface);
+  border: 1px solid var(--card-line);
+  border-radius: 14px;
+}
+
+.modeBar button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #675f57;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.modeBar button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.split {
+  display: block;
+}
+
+.split > div {
+  min-width: 0;
+}
+
 .page {
-  --space: clamp(18px, 4.5vw, 30px);
+  --space: clamp(12px, 3vw, 18px);
   --quiet: #675f57;
   --paper: #faf8f4;
-  width: min(100%, 760px);
-  margin-inline: auto;
+  width: 100%;
   color: var(--ink);
   font-size: 15px;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
-  padding-bottom: 12px;
+  padding-bottom: 8px;
 }
 
 .page button {
@@ -25,14 +68,14 @@
 .page input,
 .page button,
 .page summary {
-  scroll-margin-block: 16px calc(96px + env(safe-area-inset-bottom));
+  scroll-margin-block: 60px calc(96px + env(safe-area-inset-bottom));
 }
 
 .hero {
   display: flow-root;
   position: relative;
   background: var(--hero-bg);
-  border-radius: var(--radius-xl);
+  border-radius: 18px;
   padding: var(--space);
 }
 
@@ -42,35 +85,48 @@
   margin: 0;
 }
 
-.hero h2 {
-  font-size: clamp(25px, 5vw, 32px);
+.heroTitle {
+  font-size: 16px;
+  font-weight: 800;
   line-height: 1.3;
-  letter-spacing: -0.035em;
+  color: var(--ink);
+}
+
+.wideOnlyTitle {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .sectionTitle {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin: 26px 0 12px;
-  padding-inline: 4px;
+  gap: 10px;
+  margin: 14px 0 8px;
+  padding-inline: 2px;
 }
 
 .sectionTitle h3 {
-  font-size: 18px;
-  line-height: 1.5;
+  font-size: 15px;
+  line-height: 1.4;
 }
 
 .muted,
 .page .empty {
   color: var(--quiet);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .page .empty {
   text-align: center;
-  padding: 32px 10px;
+  padding: 20px 10px;
   border-top: 1px solid var(--card-line);
 }
 
@@ -78,11 +134,11 @@
   display: inline-flex;
   align-items: center;
   position: relative;
-  min-height: 44px;
-  gap: 7px;
+  min-height: 36px;
+  gap: 6px;
   color: var(--quiet);
   font-weight: 600;
-  font-size: 14px;
+  font-size: 13px;
   cursor: pointer;
   border-radius: var(--radius-sm);
   white-space: nowrap;
@@ -90,8 +146,8 @@
 
 .date svg,
 .editIcon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.7;
@@ -101,8 +157,8 @@
 }
 
 .date svg:last-of-type {
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 
 .date input,
@@ -142,14 +198,14 @@
 .field {
   min-width: 0;
   width: 100%;
-  padding: 10px 14px;
+  padding: 8px 12px;
   font-size: 16px;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
-  border: 1px solid transparent;
-  min-height: 48px;
-  line-height: 1.5;
+  border: 1px solid var(--card-line);
+  min-height: 42px;
+  line-height: 1.4;
 }
 
 .field::placeholder {
@@ -172,19 +228,19 @@
   color: var(--ink);
   border: 1px solid transparent;
   background: transparent;
-  border-radius: 12px;
-  padding: 8px 14px;
-  font-size: 15px;
+  border-radius: 10px;
+  padding: 6px 14px;
+  font-size: 14px;
   line-height: 1.4;
-  min-height: 44px;
+  min-height: 40px;
   white-space: nowrap;
   font-weight: 600;
 }
 
 .primary {
-  background: var(--accent-deep);
+  background: var(--accent-solid);
   color: var(--on-accent);
-  padding-inline: 20px;
+  padding-inline: 16px;
 }
 
 .secondary {
@@ -208,13 +264,13 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .page .feedback,
 .page .error {
-  margin: 10px 0 0;
-  font-size: 14px;
+  margin: 8px 0 0;
+  font-size: 13px;
   color: var(--quiet);
 }
 
@@ -224,16 +280,16 @@
 }
 
 .confirm {
-  margin-top: 12px;
-  font-size: 15px;
+  margin-top: 8px;
+  font-size: 14px;
 }
 
 .list {
   background: var(--surface);
   border: 1px solid var(--card-line);
-  border-radius: var(--radius-lg);
+  border-radius: 14px;
   margin: 0;
-  padding: 0 16px;
+  padding: 0 12px;
   list-style: none;
 }
 
@@ -244,17 +300,24 @@
 .item {
   width: 100%;
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 0;
-  min-height: 58px;
+  padding: 11px 0;
+  min-height: 46px;
   color: var(--ink);
-  font-size: 16px;
+  font-size: 15px;
   text-align: left;
   background: transparent;
   border: 0;
   overflow-wrap: anywhere;
+}
+
+.inlineEdit {
+  margin: 6px -6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--hero-bg);
 }
 
 .editIcon {
@@ -274,17 +337,44 @@
   }
 }
 
+@media (min-width: 960px) {
+  .shell {
+    width: min(100%, 1120px);
+  }
+
+  .modeBar {
+    display: none;
+  }
+
+  .wideOnlyTitle {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0 0 8px;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    gap: 20px;
+    align-items: start;
+  }
+}
+
 @media (max-width: 359px) {
   .page {
-    --space: 14px;
+    --space: 11px;
   }
   .primary,
   .secondary,
   .danger,
   .ghost {
-    padding-inline: 11px;
+    padding-inline: 10px;
   }
   .list {
-    padding-inline: 12px;
+    padding-inline: 10px;
   }
 }

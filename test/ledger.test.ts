@@ -25,7 +25,6 @@ import {
   scoped,
   syncWriteSchema,
 } from "../src/lib/storage";
-import { buildContext, contextSchema } from "../src/lib/ai-coach-shared";
 
 const expense: LedgerEntry = {
   id: "e1",
@@ -109,7 +108,7 @@ test("自然月收支按天倒序，同一天保持原顺序，跨年和负结�
   assert.equal(monthSummary([expense, income], "2026-12").balance, 3720);
 });
 
-test("统一备份包含账本，旧备份缺失账本时保留现有明细，AI 不读取账本", () => {
+test("统一备份包含账本，旧备份缺失账本时保留现有明细", () => {
   const file = { ...empty, ledger: [expense, income] };
   assert.deepEqual(parseBackup(JSON.parse(JSON.stringify(file))), file);
   const { ledger, ...old } = file;
@@ -117,8 +116,6 @@ test("统一备份包含账本，旧备份缺失账本时保留现有明细，AI
   assert.deepEqual(parseBackup({ progress: {}, notes: [] }, file), file);
   assert.deepEqual(parseBackup({ ...file, ledger: [] }, file), empty);
   assert.equal(Object.hasOwn(syncWriteSchema.parse(old), "ledger"), false);
-  const context = buildContext(empty.profile, null, 0, 0, 1);
-  assert.deepEqual(contextSchema.parse({ ...context, ledger: file }), context);
   for (const patch of [
     { version: 3 },
     { kind: "fitness" },

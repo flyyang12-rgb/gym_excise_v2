@@ -207,14 +207,6 @@ export default function StretchCardCarousel({
                   <div className="stretch-media-fallback" hidden={!mediaFailed}>
                     示范暂时无法加载，请按文字步骤做。
                   </div>
-                  <figcaption>
-                    <a href={item.media.attributionUrl} target="_blank" rel="noopener noreferrer">
-                      {item.media.attribution}
-                    </a>
-                    {item.media.approximate && item.media.note ? (
-                      <small>近似示范：{item.media.note}</small>
-                    ) : null}
-                  </figcaption>
                 </figure>
               )}
 
@@ -254,6 +246,21 @@ export default function StretchCardCarousel({
                   ))}
                 </ol>
                 <p className="stretch-avoid">{item.avoid}</p>
+                {item.media && (
+                  <p className="stretch-avoid">
+                    示范来源：
+                    <a
+                      href={item.media.attributionUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {item.media.attribution}
+                    </a>
+                    {item.media.approximate && item.media.note
+                      ? ` · 近似示范：${item.media.note}`
+                      : ""}
+                  </p>
+                )}
               </details>
             </article>
           );

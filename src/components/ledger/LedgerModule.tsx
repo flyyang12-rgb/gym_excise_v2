@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { createId } from "@/lib/storage";
 import { Conflict, equal } from "@/lib/sync";
 import {
@@ -9,13 +9,12 @@ import {
   parseFen,
   type LedgerEntry,
 } from "@/lib/ledger";
-import { DayField, EditActions } from "../journal/JournalControls";
-import LedgerMonth, { entryDescription } from "./LedgerMonth";
+import { DayField } from "../journal/JournalControls";
+import LedgerMonth, { type LedgerDraft } from "./LedgerMonth";
 import styles from "./LedgerModule.module.css";
 import ui from "../journal/Journal.module.css";
 
-type Draft = Pick<LedgerEntry, "date" | "type" | "note"> & { amount: string };
-const initial: Draft = { date: "", type: "expense", amount: "", note: "" };
+const initial: LedgerDraft = { date: "", type: "expense", amount: "", note: "" };
 
 interface Props {
   active: boolean;
@@ -30,18 +29,20 @@ export default function LedgerModule({
   entries,
   onChange,
 }: Props) {
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState<LedgerDraft>(initial);
   const [edit, setEdit] = useState<{
     original: LedgerEntry;
-    draft: Draft;
+    draft: LedgerDraft;
   } | null>(null);
   const [selectedMonth, setSelectedMonth] = useState("");
-  const [message, say] = useState("");
+  const [addError, setAddError] = useState("");
+  const [editError, setEditError] = useState("");
+  const [focusAmountNonce, setFocusAmountNonce] = useState(0);
+  const [restoreFocusId, setRestoreFocusId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const current = today.slice(0, 7);
-  const form = edit?.draft ?? draft;
-  const date = form.date || today;
+  const date = draft.date || today;
   const stale =
     !!edit &&
     !equal(
@@ -53,86 +54,136 @@ export default function LedgerModule({
     setSelectedMonth(month === current ? "" : month);
   }
 
-  function update(patch: Partial<Draft>) {
-    say("");
+  function updateAdd(patch: Partial<LedgerDraft>) {
+    setAddError("");
     // 开始输入后固定记录日期，避免午夜切日把草稿悄悄移到第二天。
-    const next = { ...form, date, ...patch };
-    if (edit) setEdit({ ...edit, draft: next });
-    else setDraft(next);
+    setDraft((prev) => ({ ...prev, date: prev.date || today, ...patch }));
+  }
+
+  function updateEdit(patch: Partial<LedgerDraft>) {
+    setEditError("");
+    setEdit((prev) =>
+      prev ? { ...prev, draft: { ...prev.draft, ...patch } } : null,
+    );
   }
 
   function beginEdit(item: LedgerEntry) {
-    const { date, note, type, amountFen } = item;
-    say("");
+    const { date: itemDate, note, type, amountFen } = item;
+    setEditError("");
+    // 固定当前浏览月份，避免午夜跨月时正在编辑的条目离开视图。
+    setSelectedMonth(itemDate.slice(0, 7));
     setEdit({
       original: item,
-      draft: { date, note, type, amount: formatFen(amountFen, false) },
+      draft: {
+        date: itemDate,
+        note,
+        type,
+        amount: formatFen(amountFen, false),
+      },
     });
-    window.scrollTo({ top: 0, behavior: "instant" });
-    amountRef.current?.focus();
   }
 
-  async function commit(entries: LedgerEntry[]) {
+  async function commit(nextEntries: LedgerEntry[], isEdit: boolean) {
     if (busy) return false;
     setBusy(true);
-    say("");
+    if (isEdit) setEditError("");
+    else setAddError("");
     try {
-      await onChange(entries);
+      await onChange(nextEntries);
       return true;
     } catch (err) {
-      say(
+      const msg =
         err instanceof Conflict
           ? "账本有变动，请核对后重试。"
-          : "没能保存，请检查浏览器存储空间。",
-      );
+          : "没能保存，请检查浏览器存储空间。";
+      if (isEdit) setEditError(msg);
+      else setAddError(msg);
       return false;
     } finally {
       setBusy(false);
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submitAdd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || stale) return;
-    const amountFen = parseFen(form.amount);
+    if (busy || edit) return;
+    const amountFen = parseFen(draft.amount);
     if (amountFen === null) {
-      say("请输入 0.01 至 99,999,999.99 元，最多两位小数。");
+      setAddError("请输入 0.01 至 99,999,999.99 元，最多两位小数。");
       amountRef.current?.focus();
       return;
     }
     if (date > today) {
-      say("请选择今天或更早的日期。");
+      setAddError("请选择今天或更早的日期。");
       return;
     }
     const result = entrySchema.safeParse({
-      id: edit?.original.id ?? createId(),
+      id: createId(),
       date,
+      type: draft.type,
+      amountFen,
+      note: draft.note,
+    });
+    if (!result.success) {
+      setAddError("请检查日期和备注。");
+      return;
+    }
+    if (await commit([result.data, ...entries], false)) {
+      setDraft(initial);
+      chooseMonth(date.slice(0, 7));
+    }
+  }
+
+  async function submitEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!edit || busy || stale) return;
+    const form = edit.draft;
+    const editDate = form.date || today;
+    const amountFen = parseFen(form.amount);
+    if (amountFen === null) {
+      setEditError("请输入 0.01 至 99,999,999.99 元，最多两位小数。");
+      setFocusAmountNonce((n) => n + 1);
+      return;
+    }
+    if (editDate > today) {
+      setEditError("请选择今天或更早的日期。");
+      return;
+    }
+    const result = entrySchema.safeParse({
+      id: edit.original.id,
+      date: editDate,
       type: form.type,
       amountFen,
       note: form.note,
     });
     if (!result.success) {
-      say("请检查日期和备注。");
+      setEditError("请检查日期和备注。");
       return;
     }
     const record = result.data;
-    const next = edit
-      ? entries.map((row) => (row.id === record.id ? record : row))
-      : [record, ...entries];
-    if (await commit(next)) {
-      if (edit) setEdit(null);
-      else setDraft(initial);
-      chooseMonth(date.slice(0, 7));
+    const next = entries.map((row) => (row.id === record.id ? record : row));
+    if (await commit(next, true)) {
+      setRestoreFocusId(record.id);
+      setEdit(null);
+      chooseMonth(editDate.slice(0, 7));
     }
   }
 
-  async function remove() {
+  async function remove(neighborId?: string) {
     if (!edit || stale) return;
-    if (await commit(entries.filter((row) => row.id !== edit.original.id))) {
+    if (
+      await commit(
+        entries.filter((row) => row.id !== edit.original.id),
+        true,
+      )
+    ) {
       chooseMonth(edit.original.date.slice(0, 7));
+      setRestoreFocusId(neighborId ?? null);
       setEdit(null);
     }
   }
+
+  const clearRestoreFocus = useCallback(() => setRestoreFocusId(null), []);
 
   return (
     <section
@@ -143,34 +194,36 @@ export default function LedgerModule({
     >
       <form
         className={ui.hero}
-        aria-label={edit ? "修改账目" : "记一笔"}
-        onSubmit={submit}
+        aria-label="记一笔"
+        onSubmit={submitAdd}
         autoComplete="off"
       >
-        {edit && <h2 className={styles.editHeading}>修改这笔账</h2>}
+        <h2 className={ui.heroTitle + " " + ui.wideOnlyTitle}>记账</h2>
         <div className={styles.top}>
           <div role="group" aria-label="收支类型" className={styles.switcher}>
             {(["expense", "income"] as const).map((type) => (
               <button
                 key={type}
                 type="button"
-                aria-pressed={form.type === type}
+                aria-pressed={draft.type === type}
                 disabled={busy}
-                onClick={() => update({ type })}
+                onClick={() => updateAdd({ type })}
               >
                 {type === "expense" ? "支出" : "收入"}
               </button>
             ))}
           </div>
-          <DayField
-            today={today}
-            value={date}
-            label="记账日期"
-            onChange={(date) => update({ date })}
-            disabled={busy}
-          />
+          <div className={styles.topRight}>
+            <DayField
+              today={today}
+              value={date}
+              label="记账日期"
+              onChange={(d) => updateAdd({ date: d })}
+              disabled={busy}
+            />
+          </div>
         </div>
-        <label className={styles.amount} data-long={form.amount.length > 8}>
+        <label className={styles.amount} data-long={draft.amount.length > 8}>
           <span aria-hidden="true">¥</span>
           <input
             ref={amountRef}
@@ -178,10 +231,10 @@ export default function LedgerModule({
             inputMode="decimal"
             name="amount"
             aria-label="金额（元）"
-            value={form.amount}
+            value={draft.amount}
             disabled={busy}
             placeholder="0.00"
-            onChange={(e) => update({ amount: e.currentTarget.value })}
+            onChange={(e) => updateAdd({ amount: e.currentTarget.value })}
           />
         </label>
         <div className={styles.noteRow}>
@@ -192,39 +245,23 @@ export default function LedgerModule({
             aria-label="备注（选填）"
             maxLength={60}
             disabled={busy}
-            value={form.note}
+            value={draft.note}
             placeholder={
-              form.type === "expense" ? "用途（选填）" : "来源（选填）"
+              draft.type === "expense" ? "用途（选填）" : "来源（选填）"
             }
-            onChange={(e) => update({ note: e.currentTarget.value })}
+            onChange={(e) => updateAdd({ note: e.currentTarget.value })}
           />
-          {!edit && (
-            <button type="submit" className={ui.primary} disabled={busy}>
-              记一笔
-            </button>
-          )}
+          <button
+            type="submit"
+            className={ui.primary}
+            disabled={busy || !!edit}
+          >
+            记一笔
+          </button>
         </div>
-        {edit && (
-          <EditActions
-            description={"这笔" + entryDescription(edit.original)}
-            disabled={busy || stale}
-            onCancel={() => {
-              if (!busy) {
-                setEdit(null);
-                say("");
-              }
-            }}
-            onDelete={() => void remove()}
-          />
-        )}
-        {stale && (
+        {addError && (
           <p role="alert" className={ui.error}>
-            这笔账已更新，取消后可查看。
-          </p>
-        )}
-        {message && (
-          <p role="alert" className={ui.error}>
-            {message}
+            {addError}
           </p>
         )}
       </form>
@@ -233,8 +270,33 @@ export default function LedgerModule({
         today={today}
         entries={entries}
         disabled={busy || !!edit}
+        editing={
+          edit
+            ? {
+                original: edit.original,
+                draft: edit.draft,
+                stale,
+                error: editError,
+                busy,
+                focusAmountNonce,
+              }
+            : null
+        }
+        restoreFocusId={restoreFocusId}
+        onFocusRestored={clearRestoreFocus}
         onMonth={chooseMonth}
         onEdit={beginEdit}
+        onEditChange={updateEdit}
+        onEditSubmit={submitEdit}
+        onEditCancel={() => {
+          if (!busy) {
+            const editedId = edit?.original.id ?? null;
+            setEdit(null);
+            setEditError("");
+            setRestoreFocusId(editedId);
+          }
+        }}
+        onEditDelete={(neighborId) => void remove(neighborId)}
       />
     </section>
   );

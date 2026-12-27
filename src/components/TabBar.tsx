@@ -1,14 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { ModuleKey } from "@/types/fitness";
+import type { TabKey } from "@/types/fitness";
 
 interface TabBarProps {
-  activeModule: ModuleKey;
-  onSelectModule: (moduleName: ModuleKey) => void;
+  activeTab: TabKey;
+  onSelectTab: (tab: TabKey) => void;
 }
 
-const tabs: { id: ModuleKey; name: string; icon: ReactNode }[] = [
+const tabs: { id: TabKey; name: string; icon: ReactNode }[] = [
   {
     id: "training",
     name: "训练",
@@ -36,35 +36,28 @@ const tabs: { id: ModuleKey; name: string; icon: ReactNode }[] = [
     ),
   },
   {
-    id: "nutrition",
-    name: "饮食",
-    icon: (
-      <path d="M3 11h18a9 9 0 0 1-18 0ZM8 21h8M8 8c-2-2 2-3 0-5m5 5c-2-2 2-3 0-5m4 8 4-8" />
-    ),
-  },
-  {
-    id: "ledger",
-    name: "记账",
+    id: "journal",
+    name: "记录",
     icon: (
       <>
         <path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21V3Z" />
-        <path d="m9 7 3 3 3-3m-6 4h6m-6 3h6m-3-4v6" />
+        <path d="M9 8h6M9 12h6M9 16h4" />
       </>
     ),
   },
 ];
 
-export default function TabBar({ activeModule, onSelectModule }: TabBarProps) {
+export default function TabBar({ activeTab, onSelectTab }: TabBarProps) {
   return (
     <nav className="app-tabbar" aria-label="模块导航">
       {tabs.map(({ id, name, icon }) => (
         <button
           key={id}
           type="button"
-          className={activeModule === id ? "is-active" : undefined}
+          className={activeTab === id ? "is-active" : undefined}
           data-module-target={id}
-          aria-current={activeModule === id ? "page" : undefined}
-          onClick={() => onSelectModule(id)}
+          aria-current={activeTab === id ? "page" : undefined}
+          onClick={() => onSelectTab(id)}
         >
           <span aria-hidden="true">
             <svg

@@ -11,11 +11,7 @@ import {
   saveData,
   type Backup,
 } from "@/lib/storage";
-import {
-  weekProgress,
-  completedThisWeek,
-  weeklyCount,
-} from "@/lib/workout-utils";
+import { weekProgress, completedThisWeek } from "@/lib/workout-utils";
 import { changeMeals } from "@/lib/meals";
 import { recentChange } from "@/lib/sessions";
 import NutritionModule from "./nutrition/NutritionModule";
@@ -25,6 +21,7 @@ import { trainingDone, setCheckin } from "@/lib/checkins";
 import { commitJournal, Conflict, equal, type Account } from "@/lib/sync";
 import DataTools from "./DataTools";
 import ui from "./Records.module.css";
+import journalUi from "./journal/Journal.module.css";
 import {
   APP_VERSION,
   getNearestPlanId,
@@ -35,11 +32,13 @@ import {
 } from "@/lib/workout-utils";
 import type {
   EquipmentKey,
+  EquipmentView,
   Frequency,
   GoalKey,
   ModuleKey,
   PlanWorkout,
   ProgressStore,
+  TabKey,
   TrainingNote,
 } from "@/types/fitness";
 import ActionDock from "./ActionDock";
@@ -47,7 +46,6 @@ import EquipmentModule from "./EquipmentModule";
 import StretchModule from "./StretchModule";
 import TabBar from "./TabBar";
 import TrainingModule from "./TrainingModule";
-import AiCoachModal from "./modals/AiCoachModal";
 import BmiModal from "./modals/BmiModal";
 import StretchModal from "./modals/StretchModal";
 import TutorialSheet from "./modals/TutorialSheet";
@@ -145,7 +143,13 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
     setWarning("");
     stretchPromptedWorkoutsRef.current.clear();
   };
+
   const [activeModule, setActiveModule] = useState<ModuleKey>("training");
+  const [lastJournal, setLastJournal] = useState<"nutrition" | "ledger">(
+    "nutrition",
+  );
+  const [equipmentView, setEquipmentView] = useState<EquipmentView>("guide");
+  const [wideJournal, setWideJournal] = useState(false);
   const [activeDayId, setActiveDayId] = useState<string>("");
   const [activeExerciseIndex, setActiveExerciseIndex] = useState(0);
   const [stepMotion, setStepMotion] = useState<"forward" | "back">("forward");
@@ -155,11 +159,16 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
     key: EquipmentKey;
     nonce: number;
   } | null>(null);
+  const jumpNonceRef = useRef(0);
   const versionTitle = `当前版本 v${APP_VERSION}`;
+
+  const activeTab: TabKey =
+    activeModule === "nutrition" || activeModule === "ledger"
+      ? "journal"
+      : activeModule;
 
   // 弹窗状态
   const [bmiModalOpen, setBmiModalOpen] = useState(false);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [tutorialOpen, setTutorialOpen] = useState(false);
   const [stretchModalState, setStretchModalState] = useState<{
     open: boolean;
@@ -178,6 +187,15 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
       ),
     [profile.trainDaysPerWeek, profile.goal, data.overrides, date],
   );
+
+  useEffect(() => {
+    const query = window.matchMedia?.("(min-width: 960px)");
+    if (!query) return;
+    const sync = () => setWideJournal(query.matches);
+    sync();
+    query.addEventListener?.("change", sync);
+    return () => query.removeEventListener?.("change", sync);
+  }, []);
 
   useEffect(() => {
     const loaded = loadData(owner);
@@ -216,10 +234,12 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
       window.removeEventListener("focus", refresh);
     };
   }, [owner]);
+
   useEffect(() => {
     setActiveDayId("");
     setActiveExerciseIndex(0);
   }, [date]);
+
   useEffect(() => {
     if (mounted && !plan.some((item) => item.id === activeDayId)) {
       setActiveDayId(getNearestPlanId(plan, progressStore));
@@ -230,8 +250,7 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
     return plan.find((item) => item.id === activeDayId) || plan[0] || null;
   }, [plan, activeDayId]);
 
-  const hasOpenModal =
-    bmiModalOpen || aiModalOpen || tutorialOpen || stretchModalState.open;
+  const hasOpenModal = bmiModalOpen || tutorialOpen || stretchModalState.open;
 
   // 弹窗打开时锁定 body 滚动并支持 Escape 关闭与焦点循环
   useEffect(() => {
@@ -245,7 +264,6 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setBmiModalOpen(false);
-        setAiModalOpen(false);
         setTutorialOpen(false);
         setStretchModalState((prev) =>
           prev.open ? { ...prev, open: false } : prev,
@@ -253,7 +271,7 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
         return;
       }
       if (event.key !== "Tab" || !hasOpenModal) return;
-      const modalIds = ["stretchModal", "tutorialSheet", "aiModal", "bmiModal"];
+      const modalIds = ["stretchModal", "tutorialSheet", "bmiModal"];
       const modal = modalIds
         .map((id) => document.getElementById(id))
         .find((el) => el && !el.hidden && !el.classList.contains("is-closing"));
@@ -419,6 +437,9 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
     (moduleName: ModuleKey, scrollToTop = true) => {
       setReturnScrollY(null);
       setActiveModule(moduleName);
+      if (moduleName === "nutrition" || moduleName === "ledger") {
+        setLastJournal(moduleName);
+      }
       if (scrollToTop) {
         window.scrollTo({ top: 0, behavior: "smooth" });
       }
@@ -426,10 +447,25 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
     [],
   );
 
+  const handleSelectTab = useCallback(
+    (tab: TabKey) => {
+      if (tab === "journal") handleSelectModule(lastJournal, true);
+      else handleSelectModule(tab, true);
+    },
+    [handleSelectModule, lastJournal],
+  );
+
+  const handleSelectJournalMode = useCallback((mode: "nutrition" | "ledger") => {
+    setLastJournal(mode);
+    setActiveModule(mode);
+  }, []);
+
   const handleJumpToEquipment = useCallback((equipment: EquipmentKey) => {
     setReturnScrollY(window.scrollY);
+    setEquipmentView("guide");
     setActiveModule("equipment");
-    setEquipmentJump({ key: equipment, nonce: Date.now() });
+    jumpNonceRef.current += 1;
+    setEquipmentJump({ key: equipment, nonce: jumpNonceRef.current });
   }, []);
 
   const handleBackToWorkout = useCallback(() => {
@@ -455,33 +491,31 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
   );
 
   const activeExercise = activeWorkout?.exercises[activeExerciseIndex] || null;
-
   const count = completedThisWeek(weekly, date);
   const change = recentChange(data.sessions);
-  const todayMeals = data.nutrition.filter((r) => r.date === date);
-  const openNutrition = () => handleSelectModule("nutrition");
+
+  const openNutrition = () => {
+    setLastJournal("nutrition");
+    handleSelectModule("nutrition", true);
+  };
+
   const openAccount = () => {
+    setEquipmentView("account");
     handleSelectModule("equipment", false);
     window.requestAnimationFrame(() => {
       const panel = accountPanel.current;
       if (!panel) return;
       panel.open = true;
       panel.querySelector("summary")?.focus({ preventScroll: true });
-      panel.scrollIntoView({ block: "center", behavior: "instant" });
+      panel.scrollIntoView({ block: "nearest", behavior: "instant" });
     });
   };
+
   return (
     <>
       <div className="app-shell">
-        {(warning || syncIssue) &&
-          (activeModule === "nutrition" || activeModule === "ledger") && (
-            <p role="status" className={ui.syncIssue}>
-              {warning || syncIssue}
-            </p>
-          )}
         <TrainingModule
           active={activeModule === "training"}
-          mounted={mounted}
           profile={profile}
           plan={plan}
           activeDayId={activeDayId}
@@ -524,34 +558,101 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
             })
           }
           onJumpToEquipment={handleJumpToEquipment}
-          onUpdateProfileField={(patch) =>
-            setData((d) => ({ ...d, profile: { ...d.profile, ...patch } }))
-          }
         />
 
-        {mounted && (
-          <NutritionModule
-            key={"food" + revision}
-            active={activeModule === "nutrition"}
-            today={date}
-            records={data.nutrition}
-            checkins={data.checkins}
-            onChange={(item, action) =>
-              saveJournal(
-                changeMeals(data, item, action, new Date().toISOString()),
-              )
-            }
-          />
-        )}
-        {mounted && (
-          <LedgerModule
-            key={"ledger" + revision}
-            active={activeModule === "ledger"}
-            today={date}
-            entries={data.ledger}
-            onChange={(ledger) => saveJournal({ ...data, ledger })}
-          />
-        )}
+        <section
+          className={journalUi.shell}
+          data-module="journal"
+          aria-label="记录模块"
+          hidden={activeTab !== "journal"}
+        >
+          {(warning || syncIssue) && activeTab === "journal" && (
+            <p role="status" className={ui.syncIssue}>
+              {warning || syncIssue}
+            </p>
+          )}
+          <div
+            className={journalUi.modeBar}
+            role="group"
+            aria-label="记录分类"
+          >
+            <button
+              type="button"
+              data-journal-target="nutrition"
+              aria-pressed={activeModule === "nutrition"}
+              onClick={() => handleSelectJournalMode("nutrition")}
+            >
+              饮食
+            </button>
+            <button
+              type="button"
+              data-journal-target="ledger"
+              aria-pressed={activeModule === "ledger"}
+              onClick={() => handleSelectJournalMode("ledger")}
+            >
+              记账
+            </button>
+          </div>
+          <div className={journalUi.split}>
+            <div
+              onClickCapture={() => {
+                if (activeTab === "journal")
+                  handleSelectJournalMode("nutrition");
+              }}
+              onFocusCapture={() => {
+                if (activeTab === "journal")
+                  handleSelectJournalMode("nutrition");
+              }}
+              onPointerDownCapture={() => {
+                if (activeTab === "journal")
+                  handleSelectJournalMode("nutrition");
+              }}
+            >
+              {mounted && (
+                <NutritionModule
+                  key={"food" + revision}
+                  active={
+                    activeTab === "journal" &&
+                    (wideJournal || activeModule === "nutrition")
+                  }
+                  today={date}
+                  records={data.nutrition}
+                  checkins={data.checkins}
+                  onChange={(item, action) =>
+                    saveJournal(
+                      changeMeals(data, item, action, new Date().toISOString()),
+                    )
+                  }
+                />
+              )}
+            </div>
+            <div
+              onClickCapture={() => {
+                if (activeTab === "journal") handleSelectJournalMode("ledger");
+              }}
+              onFocusCapture={() => {
+                if (activeTab === "journal") handleSelectJournalMode("ledger");
+              }}
+              onPointerDownCapture={() => {
+                if (activeTab === "journal") handleSelectJournalMode("ledger");
+              }}
+            >
+              {mounted && (
+                <LedgerModule
+                  key={"ledger" + revision}
+                  active={
+                    activeTab === "journal" &&
+                    (wideJournal || activeModule === "ledger")
+                  }
+                  today={date}
+                  entries={data.ledger}
+                  onChange={(ledger) => saveJournal({ ...data, ledger })}
+                />
+              )}
+            </div>
+          </div>
+        </section>
+
         <EquipmentModule
           overview={
             <section className={ui.summary}>
@@ -585,26 +686,24 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
             )
           }
           active={activeModule === "equipment"}
+          view={equipmentView}
+          onViewChange={setEquipmentView}
           goal={profile.goal}
           notes={trainingNotes}
           jumpRequest={equipmentJump}
           onAddNote={handleAddNote}
-          onOpenAi={() => setAiModalOpen(true)}
           onOpenBmi={() => setBmiModalOpen(true)}
         />
 
         <StretchModule
           active={activeModule === "stretch"}
+          plan={plan}
           workout={activeWorkout}
           mediaEnabled={mediaEnabled}
-          onChangeDay={() => handleSelectModule("training")}
         />
       </div>
 
-      <TabBar
-        activeModule={activeModule}
-        onSelectModule={(mod) => handleSelectModule(mod, true)}
-      />
+      <TabBar activeTab={activeTab} onSelectTab={handleSelectTab} />
 
       <ActionDock
         showBackToTop={showBackToTop}
@@ -643,16 +742,6 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
           }))
         }
         onClose={() => setBmiModalOpen(false)}
-      />
-
-      <AiCoachModal
-        open={aiModalOpen}
-        completed={weeklyCount(plan, weekly)}
-        mealCount={todayMeals.length}
-        profile={profile}
-        workout={activeWorkout}
-        activeExerciseIndex={activeExerciseIndex}
-        onClose={() => setAiModalOpen(false)}
       />
     </>
   );
