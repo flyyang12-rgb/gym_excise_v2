@@ -328,7 +328,7 @@ export default function EquipmentModule({
                 <header className="equipment-head">
                   <h3>{item.name}</h3>
                   <span className="stretch-number" aria-hidden="true">
-                    {String(index + 1).padStart(2, "0")}
+                    {`${String(index + 1).padStart(2, "0")} / ${String(order.length).padStart(2, "0")}`}
                   </span>
                 </header>
                 <img
@@ -373,36 +373,30 @@ export default function EquipmentModule({
 
         <div
           id="equipmentNavigation"
-          className="guide-carousel-controls"
-          hidden={!order.length}
+          className={sub.navBar}
+          hidden={order.length <= 1}
         >
-          <span
-            data-carousel-position=""
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            {order.length ? `${activeIndex + 1} / ${order.length}` : ""}
-          </span>
           <button
             type="button"
+            className={sub.navPrev}
             data-carousel-previous=""
             aria-label="上一器械"
             aria-controls="equipmentGrid"
             disabled={activeIndex === 0}
             onClick={() => goToSlide(activeIndex - 1)}
           >
-            ←
+            上一器械
           </button>
           <button
             type="button"
+            className={sub.navNext}
             data-carousel-next=""
             aria-label="下一器械"
             aria-controls="equipmentGrid"
             disabled={activeIndex >= order.length - 1}
             onClick={() => goToSlide(activeIndex + 1)}
           >
-            →
+            下一器械
           </button>
         </div>
       </section>

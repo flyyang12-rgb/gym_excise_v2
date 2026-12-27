@@ -5903,20 +5903,21 @@ body.has-modal-open {
 .stretch-slide-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .stretch-slide-head h3 { margin: 0; color: var(--text); font-size: 18px; line-height: 1.45; }
 .stretch-hold { flex-shrink: 0; padding: 4px 8px; border-radius: 8px; color: var(--accent-deep); background: var(--accent-soft); font-size: 12px; font-weight: 700; white-space: nowrap; }
-.stretch-slide .stretch-media { width: 100%; padding: 0; margin: 0 0 12px; background: transparent; }
+.stretch-slide .stretch-media { width: 100%; padding: 0; margin: 0 0 12px; background: #ffffff; border-radius: 12px; }
 .stretch-slide .stretch-media picture,
-.stretch-slide .stretch-media video { height: clamp(110px, 24dvh, 220px); width: 100%; aspect-ratio: auto; background: var(--surface-soft); }
-.stretch-slide .stretch-media img { height: 100%; width: 100%; aspect-ratio: auto; background: transparent; }
+.stretch-slide .stretch-media video { display: flex; align-items: center; justify-content: center; height: clamp(120px, 24dvh, 210px); width: 100%; aspect-ratio: auto; background: #ffffff; }
+.stretch-slide .stretch-media img { height: 100%; width: auto; max-width: 100%; aspect-ratio: auto; background: transparent; }
 .stretch-slide .stretch-media figcaption { margin-top: 4px; font-size: 10px; }
-.stretch-memory-cue { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 12px; border-radius: 10px; background: var(--accent-soft); }
-.stretch-memory-cue > span { color: var(--accent-deep); font-size: 12px; font-weight: 700; }
-.stretch-memory-cue > strong { color: var(--text); font-size: 16px; line-height: 1.65; }
-.stretch-slide-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
-.stretch-slide-details { margin-top: 6px; }
-.stretch-slide-details > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); font-size: 12px; cursor: pointer; list-style: none; }
+.stretch-memory-cue { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #faf8f4; }
+.stretch-memory-cue > span { color: var(--accent-deep); font-size: 13px; font-weight: 800; }
+.stretch-memory-cue > strong { color: var(--text); font-size: 16px; line-height: 1.55; }
+.stretch-slide-note { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.stretch-slide-details { margin-top: 10px; padding: 0 14px; border-radius: 12px; background: #faf8f4; }
+.stretch-slide-details > summary { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; color: var(--text); font-size: 14px; font-weight: 700; cursor: pointer; list-style: none; }
 .stretch-slide-details > summary::-webkit-details-marker { display: none; }
-.stretch-slide-details > summary::after { content: "+"; font-size: 16px; }
+.stretch-slide-details > summary::after { content: "+"; color: var(--muted); font-size: 18px; font-weight: 500; }
 .stretch-slide-details[open] > summary::after { content: "−"; }
+.stretch-slide-details[open] { padding-bottom: 12px; }
 .stretch-slide-details .stretch-cue { margin-top: 4px; font-size: 13px; }
 .stretch-slide-details ol { margin: 0; padding-left: 20px; color: var(--text); font-size: 13px; line-height: 1.8; }
 .stretch-slide-details li + li { margin-top: 8px; }
@@ -6038,7 +6039,7 @@ body.has-modal-open {
 .warmup-flow strong { color: var(--text); font-size: 13px; line-height: 1.45; }
 .warmup-flow span { color: var(--muted); font-size: 11px; line-height: 1.45; }
 .stretch-quick-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.stretch-quick-fact { display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); }
+.stretch-quick-fact { display: grid; gap: 3px; min-width: 0; padding: 10px 12px; border: 0; border-radius: 12px; background: #faf8f4; }
 .stretch-quick-fact > span { color: var(--muted); font-size: 11px; font-weight: 700; }
 .stretch-quick-fact > strong { color: var(--text); font-size: 13px; line-height: 1.55; }
 .stretch-page .stretch-quick-facts { grid-column: 2; }

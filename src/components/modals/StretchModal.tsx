@@ -1,10 +1,10 @@
 "use client";
 
-import ui from "../Records.module.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getWorkoutStretches } from "@/data/stretch-guide";
 import { getStretchSummary } from "@/lib/workout-utils";
 import type { PlanWorkout } from "@/types/fitness";
+import s from "./StretchModal.module.css";
 
 interface StretchModalProps {
   open: boolean;
@@ -170,49 +170,48 @@ export default function StretchModal({
         onClick={onClose}
       />
       <section
-        className="bmi-modal-panel stretch-modal-panel"
+        className={`bmi-modal-panel ${s.panel}${isRecovery ? " " + s.panelCompact : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="stretchTitle"
         aria-describedby={isRecovery ? "stretchList" : "stretchSafety"}
       >
-        <header className="bmi-modal-head stretch-modal-head">
-          <div className="stretch-heading">
-            <div className="stretch-heading-meta">
-              <p className="panel-tag" id="stretchContext">
-                {`${workout.day} · ${workout.title}`}
-              </p>
-              <p
-                id="stretchSummary"
-                className="stretch-summary"
-                hidden={isRecovery}
-              >
-                {isRecovery ? "" : getStretchSummary(items)}
-              </p>
+        <header className={s.head}>
+          <div className={s.headTop}>
+            <div className={s.heading}>
+              <div className={s.metaRow}>
+                <p className={s.context} id="stretchContext">
+                  {`${workout.day} · ${workout.title}`}
+                </p>
+                <p id="stretchSummary" className={s.summary} hidden={isRecovery}>
+                  {isRecovery ? "" : getStretchSummary(items)}
+                </p>
+              </div>
+              <h2 id="stretchTitle" className={s.title}>
+                {modalTitle}
+              </h2>
             </div>
-            <h2 id="stretchTitle">{modalTitle}</h2>
+            <button
+              ref={closeButtonRef}
+              id="stretchModalClose"
+              className={s.closeBtn}
+              type="button"
+              aria-label="关闭拉伸安排"
+              onClick={onClose}
+            >
+              关闭
+            </button>
           </div>
-          <button
-            ref={closeButtonRef}
-            id="stretchModalClose"
-            className="bmi-modal-close"
-            type="button"
-            aria-label="关闭拉伸安排"
-            onClick={onClose}
-          >
-            关闭
-          </button>
+          <p id="stretchSafety" className={s.safety} hidden={isRecovery}>
+            每项稳住约 30 秒，站稳或坐稳，疼就停。
+          </p>
         </header>
 
-        <div ref={scrollContainerRef} className="stretch-modal-scroll">
-          <p id="stretchSafety" className="stretch-safety" hidden={isRecovery}>
-            先慢走或慢踩几分钟，再保持每个拉伸姿势约 30
-            秒，不跟着动图反复做。站姿或坐稳凳子即可，无需瑜伽垫；疼痛或麻木就停。有氧训练已含降速段，无需重复。
-          </p>
+        <div ref={scrollContainerRef} className={s.scroll}>
           <div
             id="stretchList"
             ref={listRef}
-            className="stretch-list stretch-carousel"
+            className={s.carousel}
             role="region"
             aria-label="拉伸动作，可左右切换"
             aria-roledescription="轮播"
@@ -221,9 +220,7 @@ export default function StretchModal({
             onKeyDown={handleKeyDown}
           >
             {isRecovery ? (
-              <p className="stretch-rest-message">
-                休息是为了更好的下一次全神贯注
-              </p>
+              <p className={s.restMessage}>休息是为了更好的下一次全神贯注</p>
             ) : (
               items.map((item, index) => {
                 const isActive = index === slideIndex;
@@ -231,7 +228,7 @@ export default function StretchModal({
                 return (
                   <article
                     key={item.id}
-                    className="stretch-slide"
+                    className={s.slide}
                     data-stretch-slide={index}
                     data-carousel-slide=""
                     role="group"
@@ -240,21 +237,21 @@ export default function StretchModal({
                     aria-hidden={!isActive}
                     inert={!isActive ? true : undefined}
                   >
-                    <header className="stretch-slide-head">
-                      <span className="stretch-number" aria-hidden="true">
+                    <header className={s.slideHead}>
+                      <span className={s.slideNum} aria-hidden="true">
                         {String(index + 1).padStart(2, "0")}
                       </span>
-                      <div className="stretch-item-heading">
+                      <div className={s.slideTitle}>
                         <h3>{item.title}</h3>
                         <small>{item.area}</small>
                       </div>
-                      <span className="stretch-hold">
+                      <span className={s.hold}>
                         {`${item.sides === 2 ? "每侧 " : ""}${item.seconds} 秒`}
                       </span>
                     </header>
 
                     {item.media ? (
-                      <figure className="stretch-media" data-stretch-figure="">
+                      <figure className={s.media} data-stretch-figure="">
                         {!mediaFailed ? (
                           <picture>
                             <source
@@ -277,45 +274,44 @@ export default function StretchModal({
                             />
                           </picture>
                         ) : null}
-                        <div
-                          className="stretch-media-fallback"
-                          hidden={!mediaFailed}
-                        >
-                          示范暂时无法加载，请按文字步骤做。
+                        <div className={s.mediaFallback} hidden={!mediaFailed}>
+                          示范图暂时没加载出来，按下面的文字做就行。
                         </div>
-                        <figcaption>
-                          <a
-                            href={item.media.attributionUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            {item.media.attribution}
-                          </a>
-                          {item.media.approximate && item.media.note ? (
-                            <small>近似示范：{item.media.note}</small>
-                          ) : null}
-                        </figcaption>
                       </figure>
                     ) : null}
 
-                    <div className="stretch-memory-cue">
+                    <div className={s.cueBox}>
                       <span>口诀</span>
                       <strong>{item.memoryCue || item.cue}</strong>
                     </div>
 
-                    <p className="stretch-slide-note">
-                      {item.safetyNote || item.avoid}
-                    </p>
+                    <p className={s.note}>{item.safetyNote || item.avoid}</p>
 
-                    <details className="stretch-slide-details">
+                    <details className={s.details}>
                       <summary>动作细节</summary>
-                      <p className="stretch-cue">{item.cue}</p>
-                      <ol>
-                        {item.steps.map((step, stepIndex) => (
-                          <li key={stepIndex}>{step}</li>
-                        ))}
-                      </ol>
-                      <p className="stretch-avoid">{item.avoid}</p>
+                      <div className={s.detailsBody}>
+                        <ol>
+                          {item.steps.map((step, stepIndex) => (
+                            <li key={stepIndex}>{step}</li>
+                          ))}
+                        </ol>
+                        <p className={s.detailsAvoid}>{item.avoid}</p>
+                        {item.media && (
+                          <p className={s.credit}>
+                            示范来源：
+                            <a
+                              href={item.media.attributionUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {item.media.attribution}
+                            </a>
+                            {item.media.approximate && item.media.note
+                              ? ` · 近似示范：${item.media.note}`
+                              : ""}
+                          </p>
+                        )}
+                      </div>
                     </details>
                   </article>
                 );
@@ -325,33 +321,36 @@ export default function StretchModal({
         </div>
 
         {(!hasSlides || isLast) && (
-          <button
-            type="button"
-            className={ui.link}
-            onClick={() => {
-              onClose();
-              onNutrition();
-            }}
-          >
-            记录吃了什么 →
-          </button>
+          <div className={s.nutritionBar}>
+            <button
+              type="button"
+              className={s.nutritionBtn}
+              onClick={() => {
+                onClose();
+                onNutrition();
+              }}
+            >
+              记录吃了什么 →
+            </button>
+          </div>
         )}
-        <footer className="stretch-modal-footer">
+
+        <footer className={s.footer}>
           <div
             id="stretchNavigation"
-            className="stretch-navigation"
+            className={s.navMeta}
             hidden={!hasSlides}
           >
             <div
               id="stretchDots"
-              className="stretch-dots"
+              className={s.dots}
               aria-label="选择拉伸动作"
             >
               {items.map((item, index) => (
                 <button
                   key={item.id}
                   type="button"
-                  className="stretch-dot"
+                  className={s.dot}
                   data-stretch-dot={index}
                   aria-label={`第 ${index + 1} 项：${item.title}`}
                   aria-controls="stretchList"
@@ -362,7 +361,7 @@ export default function StretchModal({
             </div>
             <span
               id="stretchPosition"
-              className="stretch-position"
+              className={s.position}
               role="status"
               aria-live="polite"
               aria-atomic="true"
@@ -372,7 +371,7 @@ export default function StretchModal({
           </div>
           <button
             id="stretchPrevious"
-            className="soft-button"
+            className={s.prevBtn}
             type="button"
             aria-controls="stretchList"
             hidden={!hasSlides}
@@ -383,7 +382,7 @@ export default function StretchModal({
           </button>
           <button
             id="stretchNext"
-            className="primary-button"
+            className={s.nextBtn}
             type="button"
             aria-controls="stretchList"
             hidden={!hasSlides || isLast}
@@ -393,7 +392,7 @@ export default function StretchModal({
           </button>
           <button
             id="stretchModalDone"
-            className="primary-button"
+            className={s.nextBtn}
             type="button"
             hidden={hasSlides && !isLast}
             onClick={onClose}

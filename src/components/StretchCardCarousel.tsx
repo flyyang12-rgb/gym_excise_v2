@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StretchItem, WarmupItem } from "@/types/fitness";
+import sub from "./SubView.module.css";
 
 type CarouselCardItem = StretchItem | WarmupItem;
 
@@ -133,6 +134,37 @@ export default function StretchCardCarousel({
 
   return (
     <>
+      {items.length > 1 && (
+        <div className={sub.stepBar}>
+          <div
+            className={sub.stepDots}
+            aria-label="选择动作"
+            style={{ "--step-count": items.length } as React.CSSProperties}
+          >
+            {items.map((item, index) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-label={`第 ${index + 1} 项：${item.title}`}
+                aria-current={index === activeIndex ? "step" : undefined}
+                onClick={() => goToSlide(index)}
+              >
+                {index + 1}
+              </button>
+            ))}
+          </div>
+          <span
+            className={sub.stepCount}
+            data-carousel-position=""
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            {`${activeIndex + 1} / ${items.length}`}
+          </span>
+        </div>
+      )}
+
       <div
         id={id}
         ref={listRef}
@@ -267,29 +299,28 @@ export default function StretchCardCarousel({
         })}
       </div>
 
-      <div className="guide-carousel-controls" hidden={!items.length}>
-        <span data-carousel-position="" role="status" aria-live="polite" aria-atomic="true">
-          {items.length ? `${activeIndex + 1} / ${items.length}` : ""}
-        </span>
+      <div className={sub.navBar} hidden={items.length <= 1}>
         <button
           type="button"
+          className={sub.navPrev}
           data-carousel-previous=""
           aria-label={prevLabel}
           aria-controls={id}
           disabled={activeIndex === 0}
           onClick={() => goToSlide(activeIndex - 1)}
         >
-          ←
+          上一项
         </button>
         <button
           type="button"
+          className={sub.navNext}
           data-carousel-next=""
           aria-label={nextLabel}
           aria-controls={id}
           disabled={activeIndex >= items.length - 1}
           onClick={() => goToSlide(activeIndex + 1)}
         >
-          →
+          下一项
         </button>
       </div>
     </>

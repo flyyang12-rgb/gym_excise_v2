@@ -148,9 +148,107 @@
   background: var(--surface);
 }
 
+.stepBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.stepDots {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--step-count, 3), minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stepDots button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: #efeae1;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 130ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.stepDots button[aria-current="step"] {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.stepCount {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.navBar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.navBar[hidden] {
+  display: none;
+}
+
+.navPrev,
+.navNext {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 130ms ease, background-color 140ms ease, opacity 140ms ease;
+}
+
+.navPrev {
+  background: #efeae1;
+  color: var(--ink);
+}
+
+.navNext {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.navPrev:disabled,
+.navNext:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stepDots button:active,
+.navPrev:active:not(:disabled),
+.navNext:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (max-width: 760px) {
+  .navBar {
+    position: sticky;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    z-index: 4;
+    padding: 8px 0 4px;
+    background: var(--bg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .seg button:active,
-  .chipStrip button:active {
+  .chipStrip button:active,
+  .stepDots button:active,
+  .navPrev:active:not(:disabled),
+  .navNext:active:not(:disabled) {
     transform: none;
   }
 }
