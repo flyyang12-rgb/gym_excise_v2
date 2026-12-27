@@ -28,14 +28,14 @@
 }
 
 .switcher button {
-  min-height: 34px;
-  padding: 4px 14px;
+  min-height: 40px;
+  padding: 6px 18px;
   background: transparent;
   border: 0;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--quiet);
-  border-radius: 9px;
+  border-radius: 10px;
 }
 
 .switcher button[aria-pressed="true"] {
@@ -46,12 +46,12 @@
 .amount {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 6px 0;
-  margin: 6px 0 10px;
+  gap: 10px;
+  padding: 8px 0;
+  margin: 8px 0 14px;
   border-bottom: 1px solid var(--line-strong);
   color: var(--ink);
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 700;
   cursor: text;
 }
@@ -63,7 +63,7 @@
 .amount input {
   background: transparent;
   color: inherit;
-  font-size: clamp(26px, 6.5vw, 34px);
+  font-size: clamp(34px, 8vw, 42px);
   font-weight: inherit;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
@@ -115,26 +115,26 @@
 }
 
 .monthBar {
-  gap: 2px;
-  margin: 10px 0 4px -6px;
+  gap: 4px;
+  margin: 14px 0 8px -6px;
 }
 
 .monthBar button {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   color: var(--ink);
   background: transparent;
   border: 0;
-  border-radius: 10px;
-  font-size: 13px;
+  border-radius: 12px;
+  font-size: 14px;
   padding: 0;
 }
 
 .monthBar svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 
 .monthPicker {
@@ -142,9 +142,9 @@
   align-items: center;
   position: relative;
   gap: 8px;
-  min-height: 38px;
+  min-height: 42px;
   font-weight: 700;
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .monthPicker select {
@@ -173,23 +173,23 @@
 .totals {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0 0 8px;
-  padding: 10px 12px;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
   border: 1px solid var(--card-line);
   border-radius: 14px;
   background: var(--surface);
 }
 
 .totals dt {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--quiet);
-  margin-bottom: 2px;
+  margin-bottom: 3px;
 }
 
 .totals dd {
   margin: 0;
-  font-size: clamp(15px, 3.8vw, 19px);
+  font-size: clamp(17px, 4vw, 21px);
   color: var(--ink);
   font-weight: 600;
   letter-spacing: -0.02em;

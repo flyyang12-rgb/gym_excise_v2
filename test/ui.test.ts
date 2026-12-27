@@ -193,20 +193,13 @@ test("真实组件交互：4底栏、无AI、原位编辑保留草稿、切换�
 
     await click("[data-module-target=training]");
     assert.equal(document.body.textContent?.includes("配置 Supabase"), false);
-
-    const weight =
-      document.querySelector<HTMLInputElement>("input[name=weight]")!;
-    weight.value = "20";
-    document.querySelector<HTMLInputElement>("input[name=reps]")!.value = "10";
-    await button("记一组");
-    assert.match(localStorage.getItem(keys.sessions)!, /"reps":10/);
-    assert.equal(localStorage.getItem(keys.progress), null);
-    assert.equal(document.querySelector(".rest-player, #stretchModal"), null);
-
-    await click('[data-step-index="4"]');
+    assert.ok(document.querySelector("#heroMascot"));
     assert.equal(document.querySelector("input[name=weight]"), null);
-    await click('[data-step-index="0"]');
-    await button("坐姿器械推胸");
+    assert.equal(document.body.textContent?.includes("按组记录"), false);
+    assert.equal(document.body.textContent?.includes("换动作"), false);
+    assert.ok(document.querySelector('[data-step-direction="prev"]'));
+    assert.ok(document.querySelector('[data-step-direction="next"]'));
+
     await click(".exercise-check input");
     assert.match(localStorage.getItem(keys.progress)!, /平板卧推/);
 
@@ -273,7 +266,7 @@ test("真实组件交互：4底栏、无AI、原位编辑保留草稿、切换�
       document.querySelector("[data-exercise-timer-toggle]")!.textContent,
       "暂停",
     );
-    await button("动感单车匀速骑行");
+    await click("[data-exercise-timer-reset]");
     assert.equal(
       document.querySelector("[data-exercise-timer-toggle]")!.textContent,
       "开始",

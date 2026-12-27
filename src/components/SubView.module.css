@@ -22,13 +22,13 @@
 }
 
 .seg button {
-  min-height: 38px;
-  padding: 6px 12px;
+  min-height: 44px;
+  padding: 8px 14px;
   border: 0;
   border-radius: 10px;
   background: transparent;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -56,13 +56,13 @@
 
 .chipStrip button {
   flex: 0 0 auto;
-  min-height: 34px;
-  padding: 5px 12px;
+  min-height: 38px;
+  padding: 6px 14px;
   border: 1px solid var(--card-line);
   border-radius: 999px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -78,13 +78,13 @@
   display: inline-flex;
   align-items: center;
   position: relative;
-  min-height: 38px;
-  padding: 6px 26px 6px 12px;
+  min-height: 44px;
+  padding: 8px 28px 8px 14px;
   border: 1px solid var(--card-line);
   border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   max-width: 100%;

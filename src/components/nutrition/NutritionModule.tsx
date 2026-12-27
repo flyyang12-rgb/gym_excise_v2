@@ -21,6 +21,40 @@ interface Props {
   onChange: (item: Meal, action: "add" | "edit" | "delete") => Promise<void>;
 }
 
+function Bowl() {
+  return (
+    <svg
+      className={styles.bowl}
+      viewBox="0 0 128 94"
+      aria-hidden="true"
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="74" cy="45" r="39" fill="var(--paper)" />
+      <g stroke="var(--ink)" strokeWidth="2.6">
+        <path d="m68 53 44-41M76 54l44-31" />
+        <path
+          fill="var(--accent-soft)"
+          d="M23 49q3-15 18-14 6-9 15-4 10-5 17 6 11 1 13 12"
+        />
+        <path d="M45 42l3-2m13-2 3 1" />
+        <path
+          fill="var(--accent-solid)"
+          d="M18 48h77c-2 17-19 31-38 31S22 66 18 48Z"
+        />
+        <path d="M44 77v6h24v-6M19 54h75" />
+        <path d="M32 61q3 5 9 7" stroke="var(--on-accent)" />
+      </g>
+      <path
+        d="M34 26c-6-6 5-8 0-14m13 10c-6-7 6-9 0-16m14 16c-5-5 4-7 0-11"
+        stroke="var(--accent-deep)"
+        strokeWidth="2.5"
+      />
+    </svg>
+  );
+}
+
 export default function NutritionModule({
   active,
   today,
@@ -150,14 +184,17 @@ export default function NutritionModule({
     >
       <section className={ui.hero}>
         <div className={styles.head}>
-          <h2 className={ui.heroTitle + " " + ui.wideOnlyTitle}>饮食</h2>
-          <DayField
-            today={today}
-            value={day}
-            label="记录日期"
-            onChange={chooseDate}
-            disabled={busy || !!editing}
-          />
+          <div>
+            <DayField
+              today={today}
+              value={day}
+              label="记录日期"
+              onChange={chooseDate}
+              disabled={busy || !!editing}
+            />
+            <h2>吃了什么？</h2>
+          </div>
+          <Bowl />
         </div>
         <form onSubmit={submitAdd} autoComplete="off">
           <div className={styles.inputRow}>

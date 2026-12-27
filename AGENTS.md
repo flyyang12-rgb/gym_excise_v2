@@ -52,7 +52,7 @@ npx prettier --write src
 | `src/app/page.tsx`、`layout.tsx`、`globals.css` | 单页入口、全局元信息与浅米·赤陶基础样式 |
 | `src/app/api/sync/route.ts`、`src/components/AccountGate.tsx` | 账号登录、会话、改密与同步。请求上限 4 MiB，数据走 `fitness_sync` RPC |
 | `src/components/FitnessApp.tsx`、`TabBar.tsx` | 全局状态、本地持久化、4 底栏导航、5 业务模块持续挂载与弹窗调度 |
-| `src/components/TrainingModule.tsx`、`TrainingCompact.module.css`、`ExerciseRecord.tsx` | 紧凑单屏训练流程（顶栏集目标/频率/周历）、组间休息、减脂有氧分段计时、当日换动作与重量记录 |
+| `src/components/TrainingModule.tsx`、`TrainingCompact.module.css` | 训练主流程（顶栏带像素小人、目标/频率/周历）、组间休息、减脂有氧分段计时、动作步骤指导与上下项切换 |
 | `src/components/nutrition/NutritionModule.tsx` | 按日期记录食物、原位编辑与删除 |
 | `src/components/ledger/*`、`src/components/journal/*` | 人民币收支、按月汇总、原位编辑、共用日期及编辑控件（移动端分段切换、桌面 ≥960px 左右并排） |
 | `src/components/EquipmentModule.tsx`、`SubView.module.css`、`CheckinCalendar.tsx`、`DataTools.tsx` | 页内切换「器械指南 / 概览与账号」：器械快选条与轮播、本周概览、近 28 天打卡格、训练小记、BMI、账号管理、统一备份与自动同步 |

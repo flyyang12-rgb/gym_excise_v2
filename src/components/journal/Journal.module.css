@@ -18,12 +18,12 @@
 }
 
 .modeBar button {
-  min-height: 40px;
+  min-height: 44px;
   border: 0;
   border-radius: 10px;
   background: transparent;
   color: #675f57;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
@@ -43,15 +43,15 @@
 }
 
 .page {
-  --space: clamp(12px, 3vw, 18px);
+  --space: clamp(16px, 4vw, 24px);
   --quiet: #675f57;
   --paper: #faf8f4;
   width: 100%;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
-  padding-bottom: 8px;
+  padding-bottom: 12px;
 }
 
 .page button {
@@ -109,19 +109,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin: 14px 0 8px;
-  padding-inline: 2px;
+  margin: 20px 0 10px;
+  padding-inline: 4px;
 }
 
 .sectionTitle h3 {
-  font-size: 15px;
-  line-height: 1.4;
+  font-size: 17px;
+  line-height: 1.45;
 }
 
 .muted,
 .page .empty {
   color: var(--quiet);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .page .empty {
@@ -134,11 +134,11 @@
   display: inline-flex;
   align-items: center;
   position: relative;
-  min-height: 36px;
+  min-height: 40px;
   gap: 6px;
   color: var(--quiet);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   border-radius: var(--radius-sm);
   white-space: nowrap;
@@ -198,14 +198,14 @@
 .field {
   min-width: 0;
   width: 100%;
-  padding: 8px 12px;
+  padding: 10px 14px;
   font-size: 16px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--card-line);
-  min-height: 42px;
-  line-height: 1.4;
+  min-height: 48px;
+  line-height: 1.5;
 }
 
 .field::placeholder {
@@ -228,11 +228,11 @@
   color: var(--ink);
   border: 1px solid transparent;
   background: transparent;
-  border-radius: 10px;
-  padding: 6px 14px;
-  font-size: 14px;
+  border-radius: 12px;
+  padding: 8px 16px;
+  font-size: 15px;
   line-height: 1.4;
-  min-height: 40px;
+  min-height: 44px;
   white-space: nowrap;
   font-weight: 600;
 }
@@ -240,7 +240,7 @@
 .primary {
   background: var(--accent-solid);
   color: var(--on-accent);
-  padding-inline: 16px;
+  padding-inline: 20px;
 }
 
 .secondary {
@@ -300,13 +300,13 @@
 .item {
   width: 100%;
   display: flex;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  padding: 11px 0;
-  min-height: 46px;
+  padding: 14px 0;
+  min-height: 54px;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   text-align: left;
   background: transparent;
   border: 0;

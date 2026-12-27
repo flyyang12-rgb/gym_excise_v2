@@ -525,18 +525,6 @@ export default function FitnessApp({ account, onSignedOut }: Props) {
           progressStore={weekly}
           weeklyCompletedCount={count}
           key={revision}
-          record={{
-            date,
-            sessions: data.sessions,
-            onSessions: (sessions) => setData((d) => ({ ...d, sessions })),
-            onSwap: (slot, id) =>
-              setData((d) => {
-                const changes = { ...d.overrides[date] };
-                if (id) changes[slot] = id;
-                else delete changes[slot];
-                return { ...d, overrides: { ...d.overrides, [date]: changes } };
-              }),
-          }}
           onNutrition={openNutrition}
           onOpenAccount={account ? openAccount : undefined}
           onTimerChange={onTimerChange}

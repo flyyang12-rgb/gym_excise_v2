@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import ExerciseRecord, { type RecordProps } from "./ExerciseRecord";
 import {
   adjustRestDuration,
   getExerciseGuide,
   getNextExerciseIndex,
   getRemainingRestSeconds,
 } from "@/data/exercise-guides";
-import { equipmentLibrary } from "@/data/plan-data";
+import { equipmentLibrary, goalConfig } from "@/data/plan-data";
 import { CardioTimerAudio } from "@/lib/audio";
 import {
   APP_VERSION,
@@ -43,7 +42,6 @@ interface CardioTimerState {
 }
 
 interface TrainingModuleProps {
-  record: RecordProps;
   weeklyCompletedCount: number;
   onNutrition: () => void;
   onOpenAccount?: () => void;
@@ -81,18 +79,6 @@ const GUIDE_TABS: Array<[GuideTabKey, string]> = [
   ["alternative", "轻松版"],
 ];
 
-const BODYWEIGHT_EXERCISES = new Set([
-  "器械支撑举膝",
-  "标准俯卧撑",
-  "跪姿俯卧撑",
-  "仰卧卷腹",
-  "平板支撑",
-  "死虫",
-  "俄罗斯转体",
-  "臀桥",
-  "全身拉伸",
-]);
-
 function shortDayLabel(item: PlanWorkout) {
   if (item.type === "recovery") return "恢复";
   const byKey: Record<string, string> = {
@@ -110,7 +96,6 @@ function shortDayLabel(item: PlanWorkout) {
 }
 
 export default function TrainingModule({
-  record,
   weeklyCompletedCount,
   onNutrition,
   onOpenAccount,
@@ -145,7 +130,9 @@ export default function TrainingModule({
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundMessage, setSoundMessage] = useState("");
   const [mediaFailedKey, setMediaFailedKey] = useState<string>("");
+  const [mascotPaused, setMascotPaused] = useState(false);
 
+  const mascotRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<CardioTimerAudio | null>(null);
   const soundEnabledRef = useRef(false);
   const guideTabRefs = useRef<Record<GuideTabKey, HTMLButtonElement | null>>({
@@ -160,6 +147,39 @@ export default function TrainingModule({
   const getAudio = useCallback(() => {
     if (!audioRef.current) audioRef.current = new CardioTimerAudio();
     return audioRef.current;
+  }, []);
+
+  // 像素小人动画：离屏、切后台或开启减少动态效果时暂停
+  useEffect(() => {
+    const mascot = mascotRef.current;
+    if (!mascot) return;
+    const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    let inView = true;
+
+    const sync = () => {
+      setMascotPaused(
+        Boolean(motionQuery?.matches) || !inView || document.hidden,
+      );
+    };
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver === "function") {
+      observer = new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        sync();
+      });
+      observer.observe(mascot);
+    }
+
+    motionQuery?.addEventListener?.("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+
+    return () => {
+      observer?.disconnect();
+      motionQuery?.removeEventListener?.("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
 
   // 切换训练日 / 目标 / 频率时重置计时器与标签
@@ -317,6 +337,7 @@ export default function TrainingModule({
     onSelectExercise(next, "forward");
   };
 
+  const goalInfo = goalConfig[profile.goal];
   const workoutProgress = activeWorkout
     ? countCompletedExercises(progressStore, activeWorkout)
     : { completed: 0, total: 0 };
@@ -363,61 +384,12 @@ export default function TrainingModule({
     >
       <div className={s.wrap}>
         <header className={s.topCard}>
-          <div className={s.barRow}>
-            <div
-              className={s.seg}
-              id="goalTabs"
-              role="group"
-              aria-label="训练目标"
-            >
-              <button
-                type="button"
-                data-goal="muscleGain"
-                className={profile.goal === "muscleGain" ? s.isActive : undefined}
-                aria-pressed={profile.goal === "muscleGain"}
-                onClick={() => onChangeGoal("muscleGain")}
-              >
-                增肌
-              </button>
-              <button
-                type="button"
-                data-goal="fatLoss"
-                className={profile.goal === "fatLoss" ? s.isActive : undefined}
-                aria-pressed={profile.goal === "fatLoss"}
-                onClick={() => onChangeGoal("fatLoss")}
-              >
-                减脂
-              </button>
-            </div>
-
-            <div
-              className={s.seg}
-              id="frequencyTabs"
-              role="group"
-              aria-label="每周训练次数"
-            >
-              {([3, 4, 5] as Frequency[]).map((freq) => {
-                const selected = profile.trainDaysPerWeek === freq;
-                return (
-                  <button
-                    key={freq}
-                    type="button"
-                    data-frequency={freq}
-                    className={selected ? s.isActive : undefined}
-                    aria-pressed={selected}
-                    onClick={() => onChangeFrequency(freq)}
-                  >
-                    {`${freq}练`}
-                  </button>
-                );
-              })}
-            </div>
-
+          <div className={s.heroTop}>
+            <p className={s.eyebrow}>{`晚间训练 · ${goalInfo.label}`}</p>
             {onOpenAccount ? (
               <button
                 type="button"
                 className={s.accountBtn}
-                aria-label="账号"
                 onClick={onOpenAccount}
                 title={versionTitle}
               >
@@ -432,7 +404,7 @@ export default function TrainingModule({
                   <circle cx="12" cy="8" r="4" />
                   <path d="M4 21v-1a8 6 0 0 1 16 0v1" />
                 </svg>
-                <span className={s.accountLabel}>账号</span>
+                账号
               </button>
             ) : (
               <span
@@ -445,68 +417,141 @@ export default function TrainingModule({
             )}
           </div>
 
-          <div className={s.summaryRow}>
-            <div className={s.summaryText}>
+          <div className={s.heroBody}>
+            <div className={s.heroCopy}>
               <h1 id="tonightTitle">
-                {activeWorkout
-                  ? `${activeWorkout.day} · ${activeWorkout.title}`
-                  : "健身小助手"}
+                {activeWorkout ? activeWorkout.title : "健身小助手"}
               </h1>
-              <p>
-                本周已练 {weeklyCompletedCount} 次
-                {activeWorkout?.duration ? ` · ${activeWorkout.duration}` : ""}
+              <p className={s.heroMeta}>
+                {activeWorkout
+                  ? [
+                      activeWorkout.day,
+                      activeWorkout.duration,
+                      `本周已练 ${weeklyCompletedCount} 次`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : `本周已练 ${weeklyCompletedCount} 次`}
               </p>
+              <div className={s.heroActions}>
+                <button
+                  id="checkinButton"
+                  className={s.checkinBtn}
+                  type="button"
+                  disabled={workoutComplete}
+                  onClick={() => {
+                    if (!activeWorkout) return;
+                    setRestState(null);
+                    setCardioState(null);
+                    onCompleteWorkout(activeWorkout);
+                  }}
+                >
+                  {workoutComplete ? "本次已打卡" : "今日完成打卡"}
+                </button>
+              </div>
             </div>
-            <button
-              id="checkinButton"
-              className={s.checkinBtn}
-              type="button"
-              disabled={workoutComplete}
-              onClick={() => {
-                if (!activeWorkout) return;
-                setRestState(null);
-                setCardioState(null);
-                onCompleteWorkout(activeWorkout);
-              }}
+            <div
+              ref={mascotRef}
+              id="heroMascot"
+              className={`hero-mascot ${s.mascotWrap}${mascotPaused ? " is-paused" : ""}`}
+              aria-hidden="true"
             >
-              {workoutComplete ? "已打卡" : "整套打卡"}
-            </button>
+              <span className="hero-mascot-sprite" />
+            </div>
           </div>
 
-          <div
-            className={s.weekStrip}
-            id="calendarStrip"
-            role="group"
-            aria-label="选择训练日"
-            style={{ "--day-count": plan.length } as React.CSSProperties}
-          >
-            {plan.map((item) => {
-              const isCurrent = activeWorkout?.id === item.id;
-              const done =
-                item.type === "train" && isWorkoutComplete(progressStore, item);
-              const classes = [
-                s.dayBtn,
-                item.type === "recovery" ? s.isRecovery : "",
-                done ? s.isDone : "",
-                isCurrent ? s.isCurrent : "",
-              ]
-                .filter(Boolean)
-                .join(" ");
-              return (
+          <div className={s.planBox}>
+            <div className={s.controlRow}>
+              <div
+                className={s.seg}
+                id="goalTabs"
+                role="group"
+                aria-label="训练目标"
+              >
                 <button
-                  key={item.id}
                   type="button"
-                  className={classes}
-                  data-calendar-day-id={item.id}
-                  aria-label={`${item.day}，${item.title}${done ? "，已完成" : ""}`}
-                  aria-pressed={isCurrent}
-                  onClick={() => onSelectDay(item.id)}
+                  data-goal="muscleGain"
+                  className={
+                    profile.goal === "muscleGain" ? s.isActive : undefined
+                  }
+                  aria-pressed={profile.goal === "muscleGain"}
+                  onClick={() => onChangeGoal("muscleGain")}
                 >
-                  <span>{item.day.replace("周", "")}</span>
-                  <strong>{shortDayLabel(item)}</strong>
+                  增肌
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  data-goal="fatLoss"
+                  className={
+                    profile.goal === "fatLoss" ? s.isActive : undefined
+                  }
+                  aria-pressed={profile.goal === "fatLoss"}
+                  onClick={() => onChangeGoal("fatLoss")}
+                >
+                  减脂
+                </button>
+              </div>
+
+              <div
+                className={s.seg}
+                id="frequencyTabs"
+                role="group"
+                aria-label="每周训练次数"
+              >
+                {([3, 4, 5] as Frequency[]).map((freq) => {
+                  const selected = profile.trainDaysPerWeek === freq;
+                  return (
+                    <button
+                      key={freq}
+                      type="button"
+                      data-frequency={freq}
+                      className={selected ? s.isActive : undefined}
+                      aria-pressed={selected}
+                      onClick={() => onChangeFrequency(freq)}
+                    >
+                      {`${freq} 练`}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              className={s.weekStrip}
+              id="calendarStrip"
+              role="group"
+              aria-label="选择训练日"
+              style={{ "--day-count": plan.length } as React.CSSProperties}
+            >
+              {plan.map((item) => {
+                const isCurrent = activeWorkout?.id === item.id;
+                const done =
+                  item.type === "train" &&
+                  isWorkoutComplete(progressStore, item);
+                const classes = [
+                  s.dayBtn,
+                  item.type === "recovery" ? s.isRecovery : "",
+                  done ? s.isDone : "",
+                  isCurrent ? s.isCurrent : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={classes}
+                    data-calendar-day-id={item.id}
+                    aria-label={`${item.day}，${item.title}${done ? "，已完成" : ""}`}
+                    aria-pressed={isCurrent}
+                    onClick={() => onSelectDay(item.id)}
+                  >
+                    <span>{item.day.replace("周", "")}</span>
+                    <strong>{shortDayLabel(item)}</strong>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </header>
 
@@ -610,7 +655,7 @@ export default function TrainingModule({
                 </span>
               </div>
 
-              <div className={s.exHead} style={{ marginTop: 10 }}>
+              <div className={s.exHead} style={{ marginTop: 14 }}>
                 <div className={s.exTitle}>
                   <strong>{exercise.name}</strong>
                   <span className={s.exSets}>{exercise.sets}</span>
@@ -661,7 +706,7 @@ export default function TrainingModule({
                 </div>
               </div>
 
-              <div className={s.cueCard} style={{ marginTop: 10 }}>
+              <div className={s.cueCard} style={{ marginTop: 14 }}>
                 {guide.media && mediaFailedKey !== guide.media.src && (
                   <button
                     type="button"
@@ -672,8 +717,8 @@ export default function TrainingModule({
                     <img
                       src={guide.media.src}
                       alt={guide.media.alt}
-                      width={64}
-                      height={64}
+                      width={112}
+                      height={112}
                       loading="lazy"
                       data-exercise-media=""
                       onError={() =>
@@ -685,7 +730,7 @@ export default function TrainingModule({
                 <div className={s.cueMain}>
                   <p className={s.cueText}>{guide.memoryCue}</p>
                   <div className={s.cueMeta}>
-                    <span>练：{guide.target}</span>
+                    <span>主要练：{guide.target}</span>
                     {exercise.equipment ? (
                       <button
                         type="button"
@@ -696,14 +741,13 @@ export default function TrainingModule({
                         看{equipmentLibrary[exercise.equipment].name}
                       </button>
                     ) : (
-                      <span>徒手</span>
+                      <span>徒手动作</span>
                     )}
                   </div>
                 </div>
               </div>
 
-              <details className={s.guideDetails} style={{ marginTop: 10 }}>
-                <summary>动作步骤与呼吸</summary>
+              <div style={{ marginTop: 14 }}>
                 <div
                   className={s.guideTabs}
                   role="tablist"
@@ -752,7 +796,7 @@ export default function TrainingModule({
                   className={s.guideBody}
                   role="tabpanel"
                   tabIndex={0}
-                  style={{ marginTop: 8 }}
+                  style={{ marginTop: 10 }}
                 >
                   {activeGuideTab === "steps" && (
                     <ol>
@@ -773,20 +817,7 @@ export default function TrainingModule({
                     <p>{guide.alternative}</p>
                   )}
                 </div>
-              </details>
-
-              <ExerciseRecord
-                key={record.date + exercise.slotId + exercise.exerciseId}
-                {...record}
-                exercise={exercise}
-                light={profile.goal === "fatLoss"}
-                strength={
-                  profile.goal === "muscleGain" &&
-                  activeWorkout.type === "train" &&
-                  exercise.phase === "strength" &&
-                  !BODYWEIGHT_EXERCISES.has(exercise.name)
-                }
-              />
+              </div>
 
               {exercise.timerSegments && cardioStage && (
                 <div
@@ -795,7 +826,7 @@ export default function TrainingModule({
                   data-timer-phase={cardioStage.phase}
                   aria-live="off"
                   aria-label="有氧倒计时，含低速热身和放松"
-                  style={{ marginTop: 10 }}
+                  style={{ marginTop: 14 }}
                 >
                   <div className="exercise-timer-summary">
                     <div className="exercise-timer-phase">
@@ -903,7 +934,7 @@ export default function TrainingModule({
                 </div>
               )}
 
-              <div className={s.navRow} style={{ marginTop: 12 }}>
+              <div className={s.navRow} style={{ marginTop: 16 }}>
                 <button
                   type="button"
                   className={s.navBtn}
@@ -917,7 +948,7 @@ export default function TrainingModule({
                 </button>
                 <button
                   type="button"
-                  className={`${s.navBtn} ${s.navBtnPrimary}`}
+                  className={s.navBtn}
                   data-step-direction="next"
                   disabled={safeExerciseIndex === totalExercises - 1}
                   onClick={() =>
