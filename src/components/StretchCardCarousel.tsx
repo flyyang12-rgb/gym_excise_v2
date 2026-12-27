@@ -263,37 +263,6 @@ export default function StretchCardCarousel({
                   ) : null}
                 </div>
               ) : null}
-
-              <p className="stretch-slide-note">{item.safetyNote || item.avoid}</p>
-
-              <details
-                className="stretch-slide-details"
-                onToggle={() => requestAnimationFrame(() => syncHeight(activeIndex))}
-              >
-                <summary>动作细节</summary>
-                <p className="stretch-cue">{item.cue}</p>
-                <ol>
-                  {item.steps.map((step, stepIndex) => (
-                    <li key={stepIndex}>{step}</li>
-                  ))}
-                </ol>
-                <p className="stretch-avoid">{item.avoid}</p>
-                {item.media && (
-                  <p className="stretch-avoid">
-                    示范来源：
-                    <a
-                      href={item.media.attributionUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {item.media.attribution}
-                    </a>
-                    {item.media.approximate && item.media.note
-                      ? ` · 近似示范：${item.media.note}`
-                      : ""}
-                  </p>
-                )}
-              </details>
             </article>
           );
         })}

@@ -706,6 +706,12 @@ test("记录页记住上次子页、训练与拉伸入口固定进饮食、器�
     assert.equal(document.querySelector("#stretchOpenButton"), null);
     assert.equal(document.body.textContent?.includes("记录吃了什么"), false);
     await click("#checkinButton");
+    const stretchModalText =
+      document.querySelector("#stretchModal")?.textContent || "";
+    assert.ok(stretchModalText.includes("靠墙举大拇指"));
+    assert.equal(stretchModalText.includes("动作细节"), false);
+    assert.equal(stretchModalText.includes("保持约"), false);
+    assert.equal(stretchModalText.includes("疼就停"), false);
     const nextStretch = () =>
       document.querySelector<HTMLButtonElement>("#stretchNext");
     while (nextStretch() && !nextStretch()!.hasAttribute("hidden")) {

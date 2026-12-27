@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getWorkoutStretches } from "@/data/stretch-guide";
-import { getStretchSummary } from "@/lib/workout-utils";
 import type { PlanWorkout } from "@/types/fitness";
 import s from "./StretchModal.module.css";
 
@@ -174,7 +173,7 @@ export default function StretchModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="stretchTitle"
-        aria-describedby={isRecovery ? "stretchList" : "stretchSafety"}
+        aria-describedby="stretchList"
       >
         <header className={s.head}>
           <div className={s.headTop}>
@@ -183,9 +182,11 @@ export default function StretchModal({
                 <p className={s.context} id="stretchContext">
                   {`${workout.day} · ${workout.title}`}
                 </p>
-                <p id="stretchSummary" className={s.summary} hidden={isRecovery}>
-                  {isRecovery ? "" : getStretchSummary(items)}
-                </p>
+                {!isRecovery && hasSlides && (
+                  <p id="stretchSummary" className={s.summary}>
+                    {`${items.length} 项`}
+                  </p>
+                )}
               </div>
               <h2 id="stretchTitle" className={s.title}>
                 {modalTitle}
@@ -202,9 +203,6 @@ export default function StretchModal({
               关闭
             </button>
           </div>
-          <p id="stretchSafety" className={s.safety} hidden={isRecovery}>
-            每项稳住约 30 秒，站稳或坐稳，疼就停。
-          </p>
         </header>
 
         <div ref={scrollContainerRef} className={s.scroll}>
@@ -284,35 +282,6 @@ export default function StretchModal({
                       <span>口诀</span>
                       <strong>{item.memoryCue || item.cue}</strong>
                     </div>
-
-                    <p className={s.note}>{item.safetyNote || item.avoid}</p>
-
-                    <details className={s.details}>
-                      <summary>动作细节</summary>
-                      <div className={s.detailsBody}>
-                        <ol>
-                          {item.steps.map((step, stepIndex) => (
-                            <li key={stepIndex}>{step}</li>
-                          ))}
-                        </ol>
-                        <p className={s.detailsAvoid}>{item.avoid}</p>
-                        {item.media && (
-                          <p className={s.credit}>
-                            示范来源：
-                            <a
-                              href={item.media.attributionUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              {item.media.attribution}
-                            </a>
-                            {item.media.approximate && item.media.note
-                              ? ` · 近似示范：${item.media.note}`
-                              : ""}
-                          </p>
-                        )}
-                      </div>
-                    </details>
                   </article>
                 );
               })

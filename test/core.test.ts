@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   getNearestPlanId,
   getPlanByFrequency,
@@ -7,6 +9,12 @@ import {
   weekProgress,
   completedThisWeek,
 } from "../src/lib/workout-utils";
+import {
+  getAllStretches,
+  getHoldSeconds,
+  getWarmups,
+  getWorkoutStretches,
+} from "../src/data/stretch-guide";
 import { getExerciseGuide } from "../src/data/exercise-guides";
 import { ids, optionsFor } from "../src/data/exercise-swaps";
 import { changeMeals } from "../src/lib/meals";
@@ -446,4 +454,55 @@ test("注册校验同源、密码长度和邮箱确认，注册登录共用频�
   } finally {
     process.env = env;
   }
+});
+
+test("拉伸动作库含靠墙举大拇指与靠墙反手拉二头，10个训练日、素材路径与恢复日全部一致", () => {
+  const all = getAllStretches({ mediaEnabled: true });
+  assert.ok(all.some((s) => s.id === "wallThumb" && s.title === "靠墙举大拇指"));
+  assert.ok(
+    all.some((s) => s.id === "wallBiceps" && s.title === "靠墙反手拉二头"),
+  );
+  const pubDir = path.join(process.cwd(), "public");
+  for (const item of [...all, ...getWarmups({ mediaEnabled: true })]) {
+    assert.ok(item.memoryCue.length > 0 && item.memoryCue.length <= 16);
+    assert.ok(item.media);
+    assert.ok(
+      fs.existsSync(path.join(pubDir, item.media.src)),
+      `missing ${item.media.src}`,
+    );
+    assert.ok(
+      fs.existsSync(path.join(pubDir, item.media.poster)),
+      `missing ${item.media.poster}`,
+    );
+  }
+  assert.equal(getAllStretches({ mediaEnabled: false })[0].media, null);
+
+  for (const goal of ["muscleGain", "fatLoss"] as const) {
+    for (const freq of [3, 4, 5] as const) {
+      for (const day of getPlanByFrequency(freq, goal)) {
+        const items = getWorkoutStretches(day, { mediaEnabled: true });
+        if (day.type === "recovery") {
+          assert.equal(items.length, 0);
+        } else {
+          assert.ok(items.length >= 2 && items.length <= 3, day.key);
+          assert.equal(new Set(items.map((x) => x.id)).size, items.length);
+          assert.ok(getHoldSeconds(items) >= 60);
+        }
+      }
+    }
+  }
+
+  // 兜底名称匹配覆盖新动作 ID
+  const fallback = getWorkoutStretches(
+    {
+      type: "train",
+      exercises: [
+        { name: "平板卧推" } as never,
+        { name: "哑铃弯举" } as never,
+      ],
+    },
+    { mediaEnabled: false },
+  );
+  assert.ok(fallback.some((x) => x.id === "wallThumb"));
+  assert.ok(fallback.some((x) => x.id === "wallBiceps"));
 });

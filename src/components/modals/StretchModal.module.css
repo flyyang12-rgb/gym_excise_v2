@@ -1,9 +1,9 @@
 :global(.stretch-modal) .panel {
   display: flex;
   flex-direction: column;
-  width: min(100%, 540px);
-  height: min(640px, 86dvh);
-  max-height: min(680px, 88dvh);
+  width: min(100%, 520px);
+  height: min(550px, 84dvh);
+  max-height: min(580px, 86dvh);
   padding: 0;
   overflow: hidden;
   border: 0;
@@ -191,7 +191,7 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: clamp(136px, 20dvh, 178px);
+  height: clamp(144px, 20dvh, 178px);
   background: #ffffff;
 }
 
@@ -443,7 +443,7 @@
 @media (max-width: 600px) {
   :global(.stretch-modal) .panel {
     width: 100%;
-    height: min(640px, calc(100dvh - 28px));
+    height: min(544px, calc(100dvh - 28px));
     max-height: calc(100dvh - 28px);
     padding: 0;
     border-radius: 22px;
