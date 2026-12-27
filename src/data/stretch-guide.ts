@@ -210,10 +210,10 @@ const stretches: BaseStretch[] = [
 
 const mediaAssets: Record<string, { src: string; poster: string; original?: { source: string; reference: string } }> = {
   wallThumb: {
-    src: "/exercise-media/wall-thumb-up.jpg",
+    src: "/exercise-media/wall-thumb-up.gif",
     poster: "/exercise-media/wall-thumb-up.jpg",
     original: {
-      source: "/exercise-media/wall-thumb-up.jpg",
+      source: "/exercise-media/wall-thumb-up.gif",
       reference: "https://hr.umich.edu/sites/default/files/back-care-booklet-neck-torso.pdf",
     },
   },
@@ -234,10 +234,10 @@ const mediaAssets: Record<string, { src: string; poster: string; original?: { so
     poster: "/exercise-media/1365-GSDioYu.jpg",
   },
   wallBiceps: {
-    src: "/exercise-media/wall-biceps-stretch.jpg",
+    src: "/exercise-media/wall-biceps-stretch.gif",
     poster: "/exercise-media/wall-biceps-stretch.jpg",
     original: {
-      source: "/exercise-media/wall-biceps-stretch.jpg",
+      source: "/exercise-media/wall-biceps-stretch.gif",
       reference: "https://hr.umich.edu/sites/default/files/back-care-booklet-neck-torso.pdf#page=8",
     },
   },

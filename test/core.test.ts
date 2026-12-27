@@ -466,6 +466,7 @@ test("拉伸动作库含靠墙举大拇指与靠墙反手拉二头，10个训练
   for (const item of [...all, ...getWarmups({ mediaEnabled: true })]) {
     assert.ok(item.memoryCue.length > 0 && item.memoryCue.length <= 16);
     assert.ok(item.media);
+    assert.ok(item.media.src.endsWith(".gif"), `expected gif: ${item.media.src}`);
     assert.ok(
       fs.existsSync(path.join(pubDir, item.media.src)),
       `missing ${item.media.src}`,
